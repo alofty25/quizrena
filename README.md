@@ -31,7 +31,7 @@ Players pick a category and difficulty, answer timed multiple-choice questions f
 | Ahmed Lotfy (Team leader) | [@alofty25](https://github.com/alofty25) |
 | Abdelrahman Mostafa | [@abdelrahman-m123](https://github.com/abdelrahman-m123) |
 | Ahmed Alamin | [@Ahmed-Al-amin](https://github.com/Ahmed-Al-amin) |
-| Mirrile Maher | TBD |
+| Mirrile Maher | [@mireillemaher](https://github.com/mireillemaher) |
 | Sohila Ebrahim | TBD |
 
 ## Roadmap

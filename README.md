@@ -1,2 +1,40 @@
-# quizrena
-Competitive Flutter trivia game with timed rounds, pass-and-play, friend challenges and leaderboards. CSE 431 Mobile Programming, Fall 2026.
+# Quizrena
+
+A competitive trivia game built with Flutter.
+
+Players pick a category and difficulty, answer timed multiple-choice questions from the Open Trivia Database, and earn points for correct and fast answers. Friends can play pass-and-play on one phone, challenge each other remotely, and compete on global and weekly leaderboards.
+
+## Features
+- Solo, pass-and-play, friend challenge and custom pack modes
+- Timed questions with 50/50 and skip lifelines
+- Global and weekly leaderboards
+- Create and share custom question packs
+- Offline play from cached questions, with scores synced later
+- Voice: questions read aloud, answer by voice
+- Light and dark themes, phone and tablet layouts
+
+## Tech stack
+- Flutter, MVVM architecture
+- State management: Provider or Bloc (TBD)
+- Dio for the REST API
+- Firebase Authentication and Cloud Firestore
+- Encrypted SQLite for local data and the offline queue
+
+## Getting started
+1. Install Flutter and Android Studio.
+2. Clone the repo and run `flutter pub get`.
+3. Run on an Android emulator: `flutter run --dart-define=ENV=dev`
+
+## Team
+| Name | GitHub |
+|------|--------|
+| Ahmed Lotfy (Team leader) | [@alofty25](https://github.com/alofty25) |
+| Abdelrahman Mostafa | [@abdelrahman-m123](https://github.com/abdelrahman-m123) |
+| Ahmed Alamin | [@Ahmed-Al-amin](https://github.com/Ahmed-Al-amin) |
+| Mirrile Maher | TBD |
+| Sohila Ebrahim | TBD |
+
+## Roadmap
+- [ ] UI layouts and themes
+- [ ] Navigation, API, Firebase and local database
+- [ ] Full release

@@ -20,6 +20,23 @@ Players pick a category and difficulty, answer timed multiple-choice questions f
 - Firebase Authentication and Cloud Firestore
 - Encrypted SQLite for local data and the offline queue
 
+## Project structure
+| Folder | Purpose |
+|--------|---------|
+| `lib/core/` | App-wide config, constants, errors, networking, theme, utils, validators and device services |
+| `lib/data/` | Models, datasources (Open Trivia DB API, Firebase, SQLite) and repositories |
+| `lib/viewmodels/` | Screen state and logic that the views observe |
+| `lib/views/` | Screens (one folder per feature) and shared widgets |
+| `lib/routes/` | App navigation and route definitions |
+| `android/` | Android platform project |
+| `assets/` | Images and sounds bundled with the app |
+| `test/` | Unit tests (`test/unit/`) and widget tests (`test/widget/`) |
+| `integration_test/` | End-to-end tests that run on a device or emulator |
+| `test_scripts/` | Helper scripts for running tests; logs go in `test_scripts/logs/` (git-ignored) |
+| `docs/` | Project documentation |
+
+**Layer rule:** `views -> viewmodels -> repositories -> datasources`. Each layer only talks to the one directly below it. Views never call repositories or datasources directly.
+
 ## Getting started
 1. Install Flutter and Android Studio.
 2. Clone the repo and run `flutter pub get`.

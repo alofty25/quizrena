@@ -49,7 +49,7 @@ Players pick a category and difficulty, answer timed multiple-choice questions f
 | Abdelrahman Mostafa | [@abdelrahman-m123](https://github.com/abdelrahman-m123) |
 | Ahmed Alamin | [@Ahmed-Al-amin](https://github.com/Ahmed-Al-amin) |
 | Mirrile Maher | [@mireillemaher](https://github.com/mireillemaher) |
-| Sohila Ebrahim | TBD |
+| Sohila Ebrahim | [@SohilaEbrahim3](https://github.com/SohilaEbrahim3) |
 
 ## Roadmap
 - [ ] UI layouts and themes

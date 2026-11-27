@@ -1,0 +1,10 @@
+/// Keys used for local key-value persistence (SharedPreferences).
+///
+/// Keep every key in one place so renames stay a single-file change and
+/// tests can reference the exact strings.
+class StorageKeys {
+  StorageKeys._();
+
+  /// Persisted theme mode selection (`system` | `light` | `dark`).
+  static const String themeMode = 'app_theme_mode';
+}

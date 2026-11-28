@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/game_mode.dart';
 import 'package:quizrena/viewmodels/theme_viewmodel.dart';
 import 'package:quizrena/views/widgets/daily_challenge_card.dart';
@@ -50,17 +51,17 @@ class HomeScreen extends StatelessWidget {
   // Phone: everything in one scrolling column
   Widget _buildPhoneLayout(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: AppSpacing.pagePadding,
       children: [
         const DailyChallengeCard(),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.sm),
         const StreakIndicator(days: 3),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.md),
         Text('Game modes', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.sm),
         for (final mode in gameModes)
           SizedBox(height: 140, child: GameModeCard(mode: mode)),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.md),
         _buildEntryPoints(),
       ],
     );
@@ -70,7 +71,7 @@ class HomeScreen extends StatelessWidget {
   // 2x2 grid of game modes on the right
   Widget _buildWideLayout(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: AppSpacing.pagePadding,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -79,14 +80,14 @@ class HomeScreen extends StatelessWidget {
             child: ListView(
               children: [
                 const DailyChallengeCard(),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 const StreakIndicator(days: 3),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.md),
                 _buildEntryPoints(),
               ],
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: AppSpacing.md),
           Expanded(
             flex: 3,
             child: GridView.count(

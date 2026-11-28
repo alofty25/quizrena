@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:quizrena/core/theme/app_spacing.dart';
 
 class DailyChallengeCard extends StatelessWidget {
   const DailyChallengeCard({super.key});
@@ -11,7 +12,7 @@ class DailyChallengeCard extends StatelessWidget {
     return Card(
       color: colors.primaryContainer,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: AppSpacing.cardPadding,
         child: Row(
           children: [
             Icon(
@@ -19,7 +20,7 @@ class DailyChallengeCard extends StatelessWidget {
               size: 40,
               color: colors.onPrimaryContainer,
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

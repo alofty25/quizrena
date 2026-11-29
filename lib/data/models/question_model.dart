@@ -25,8 +25,8 @@ class Question {
     required this.correctAnswer,
     required List<String> incorrectAnswers,
     required List<String> options,
-  })  : incorrectAnswers = List<String>.unmodifiable(incorrectAnswers),
-        options = List<String>.unmodifiable(options);
+  }) : incorrectAnswers = List<String>.unmodifiable(incorrectAnswers),
+       options = List<String>.unmodifiable(options);
 
   /// Stable identity key used by the `cached_questions` table to
   /// deduplicate rows (INSERT OR REPLACE) across sessions and devices.
@@ -69,9 +69,10 @@ class Question {
     final String difficulty = _decodeField(json['difficulty'] as String);
     final String question = _decodeField(json['question'] as String);
     final String correctAnswer = _decodeField(json['correct_answer'] as String);
-    final List<String> incorrectAnswers = (json['incorrect_answers'] as List<dynamic>)
-        .map((dynamic raw) => _decodeField(raw as String))
-        .toList();
+    final List<String> incorrectAnswers =
+        (json['incorrect_answers'] as List<dynamic>)
+            .map((dynamic raw) => _decodeField(raw as String))
+            .toList();
 
     // Shuffle the combined options exactly once; this fixed order is what
     // makes "option B" stable across rebuilds, rotations and voice input.
@@ -123,9 +124,12 @@ class Question {
       difficulty: map['difficulty'] as String,
       question: map['question'] as String,
       correctAnswer: map['correct_answer'] as String,
-      incorrectAnswers:
-          List<String>.from(jsonDecode(map['incorrect_answers'] as String) as List<dynamic>),
-      options: List<String>.from(jsonDecode(map['options'] as String) as List<dynamic>),
+      incorrectAnswers: List<String>.from(
+        jsonDecode(map['incorrect_answers'] as String) as List<dynamic>,
+      ),
+      options: List<String>.from(
+        jsonDecode(map['options'] as String) as List<dynamic>,
+      ),
     );
   }
 
@@ -157,8 +161,9 @@ class Question {
     const int fnvPrime = 0x00000100000001B3;
     const int fnvOffsetBasis = 0xcbf29ce484222325;
     int hash = fnvOffsetBasis;
-    final List<int> bytes =
-        utf8.encode('$category\x1f$type\x1f$difficulty\x1f$question');
+    final List<int> bytes = utf8.encode(
+      '$category\x1f$type\x1f$difficulty\x1f$question',
+    );
     for (final int byte in bytes) {
       hash ^= byte;
       hash = (hash * fnvPrime) & 0x7FFFFFFFFFFFFFFF;

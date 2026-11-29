@@ -197,11 +197,11 @@ class QuizSemanticColors extends ThemeExtension<QuizSemanticColors> {
 
   @override
   int get hashCode => Object.hash(
-        correctAnswer,
-        onCorrectAnswer,
-        wrongAnswer,
-        onWrongAnswer,
-        streakHighlight,
-        timerWarning,
-      );
+    correctAnswer,
+    onCorrectAnswer,
+    wrongAnswer,
+    onWrongAnswer,
+    streakHighlight,
+    timerWarning,
+  );
 }

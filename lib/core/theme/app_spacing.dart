@@ -48,12 +48,16 @@ class AppSpacing {
   static const EdgeInsets cardPadding = EdgeInsets.all(md);
 
   /// Padding for full-width buttons.
-  static const EdgeInsets buttonPadding =
-      EdgeInsets.symmetric(horizontal: lg, vertical: sm + xs);
+  static const EdgeInsets buttonPadding = EdgeInsets.symmetric(
+    horizontal: lg,
+    vertical: sm + xs,
+  );
 
   /// Padding for pill badges and chips.
-  static const EdgeInsets badgePadding =
-      EdgeInsets.symmetric(horizontal: md, vertical: xs);
+  static const EdgeInsets badgePadding = EdgeInsets.symmetric(
+    horizontal: md,
+    vertical: xs,
+  );
 
   // ---- One-off helpers (non-const) ----
   static EdgeInsets all(double value) => EdgeInsets.all(value);

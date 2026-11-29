@@ -58,7 +58,7 @@ jobs:
 
       - name: Upload coverage
         if: steps.tests.outputs.present == 'true'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: coverage
           path: coverage/lcov.info
@@ -94,7 +94,7 @@ jobs:
         run: flutter build apk --debug
 
       - name: Upload APK
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: app-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk

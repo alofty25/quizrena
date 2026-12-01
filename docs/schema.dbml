@@ -1,0 +1,165 @@
+Table players {
+  id text [pk, note: 'Firebase uid (local guests, registered, or remote players)']
+  nickname text [not null, note: 'COLLATE NOCASE, CHECK length(nickname) BETWEEN 3 AND 15; cached copy for remote players']
+  is_guest integer [not null, default: 1, note: 'CHECK (is_guest IN (0,1)); 1 = anonymous, not registered yet']
+  is_remote integer [not null, default: 0, note: 'CHECK (is_remote IN (0,1)); 1 = another player (pack owner, challenger), never a local user']
+  joined_at integer [not null, note: 'Unix ms']
+
+  Note: 'CHECK (NOT (is_guest = 1 AND is_remote = 1)); remote players are inserted with is_guest = 0. Rows are never deleted.'
+
+  indexes {
+    (nickname) [unique, name: 'idx_players_nickname_local_registered', note: 'Partial: WHERE is_guest = 0 AND is_remote = 0']
+  }
+}
+
+Table categories {
+  id integer [pk, note: 'Open Trivia DB category id']
+  name text [not null, unique]
+  last_updated integer [not null, note: 'Unix ms; refresh list when older than N days']
+}
+
+Table cached_questions {
+  id text [pk, note: 'Hash of question + correct_answer; INSERT OR IGNORE skips duplicates']
+  type text [not null, note: "CHECK (type IN ('multiple','boolean'))"]
+  category_id integer [not null, ref: > categories.id, note: 'Category row must exist first (load categories before saving challenge questions)']
+  difficulty text [not null, note: "CHECK (difficulty IN ('easy','medium','hard'))"]
+  question text [not null, note: 'Decoded']
+  correct_answer text [not null]
+  incorrect_answers text [not null, note: 'JSON array: 3 items (multiple) or 1 (boolean)']
+  used_at integer [null, note: 'Unix ms; NULL = not played offline yet']
+
+  indexes {
+    (category_id, used_at) [name: 'idx_cached_questions_rotation', note: 'Next unused question per category; category reset']
+  }
+}
+
+Table question_packs {
+  id text [pk, note: 'UUID made on the phone = Firestore document id']
+  owner_id text [not null, ref: > players.id, note: 'Local or remote player; ON DELETE NO ACTION']
+  title text [not null]
+  is_shared integer [not null, default: 0, note: 'CHECK (is_shared IN (0,1))']
+  last_updated integer [not null, note: 'Unix ms; newer wins if edited on two devices; bumped when a question changes']
+  deleted_at integer [null, note: 'Soft delete; a pack that has been played is never hard-deleted (match history points to its questions)']
+
+  Note: 'A pack must have 5 to 50 questions to be created or saved (checked in the pack editor view-model; SQLite cannot CHECK across rows). Only shared packs of a registered local owner are queued in pending_changes.'
+
+  indexes {
+    (owner_id, title) [unique, name: 'idx_question_packs_owner_title', note: 'Also serves "my packs" list']
+  }
+}
+
+Table pack_questions {
+  id text [pk, note: 'UUID made on the phone']
+  pack_id text [not null, ref: > question_packs.id, note: 'ON DELETE CASCADE']
+  position integer [not null, note: 'Order within the pack']
+  type text [not null, note: "CHECK (type IN ('multiple','boolean'))"]
+  category_id integer [null, ref: > categories.id, note: 'NULL = no category']
+  difficulty text [not null, default: 'medium', note: "CHECK (difficulty IN ('easy','medium','hard'))"]
+  question text [not null, note: "CHECK (length(trim(question)) > 0)"]
+  correct_answer text [not null, note: "CHECK (length(trim(correct_answer)) > 0)"]
+  incorrect_answers text [not null, note: 'JSON array: 3 (multiple) or 1 (boolean)']
+
+  indexes {
+    (pack_id, position) [unique, name: 'idx_pack_questions_order', note: 'Load a pack in order']
+  }
+}
+
+Table matches {
+  id text [pk, note: 'UUID made on the phone; Firestore id when uploaded']
+  mode text [not null, note: "CHECK (mode IN ('solo','pass_and_play','challenge')); who plays"]
+  pack_id text [null, ref: > question_packs.id, note: 'NULL = API questions; set = custom pack questions (solo or pass-and-play); ON DELETE NO ACTION']
+  challenge_id text [null, note: "Firestore challenge document id; set only when mode = 'challenge' (no FK: challenges live in Firestore)"]
+  category_id integer [null, ref: > categories.id, note: 'NULL = any category / custom pack; ON DELETE NO ACTION']
+  difficulty text [null, note: "CHECK (difficulty IN ('easy','medium','hard')); NULL = any"]
+  question_count integer [not null, note: 'CHECK (question_count BETWEEN 5 AND 50)']
+  status text [not null, default: 'setup', note: "CHECK (status IN ('setup','playing','finished'))"]
+  started_at integer [not null, note: 'Unix ms']
+  finished_at integer [null, note: 'Unix ms; NULL until finished']
+  daily_date text [null, note: "'YYYY-MM-DD' for the daily challenge; NULL for normal matches"]
+
+  Note: "CHECK ((mode = 'challenge') = (challenge_id IS NOT NULL)) AND CHECK (NOT (mode = 'challenge' AND pack_id IS NOT NULL))"
+
+  indexes {
+    (status, finished_at) [name: 'idx_matches_history', note: 'Finished matches newest first (match history)']
+    (pack_id) [name: 'idx_matches_pack', note: 'Has this pack been played? (blocks hard delete)']
+    (challenge_id) [unique, name: 'idx_matches_challenge_finished', note: "Partial: WHERE status = 'finished'; only the first completed attempt of a challenge"]
+    (daily_date) [name: 'idx_matches_daily', note: 'Home: was today\'s daily played? daily streak']
+  }
+}
+
+Table match_participants {
+  id text [pk, note: 'UUID made on the phone']
+  match_id text [not null, ref: > matches.id, note: 'ON DELETE CASCADE']
+  player_id text [null, ref: > players.id, note: 'NULL = pass-and-play friend (local only, never uploaded); ON DELETE NO ACTION']
+  seat integer [not null, note: 'Turn order, 1-4']
+  display_name text [not null, note: 'COLLATE NOCASE; name typed for this match']
+  score integer [not null, default: 0]
+  correct_count integer [not null, default: 0, note: 'Deliberate denormalisation of match_answers for fast accuracy charts']
+  best_streak integer [not null, default: 0, note: 'Longest run of correct answers in this match']
+  used_fifty_fifty integer [not null, default: 0, note: 'CHECK (used_fifty_fifty IN (0,1))']
+  used_skip integer [not null, default: 0, note: 'CHECK (used_skip IN (0,1))']
+
+  indexes {
+    (match_id, seat) [unique, name: 'idx_participants_seat']
+    (match_id, display_name) [unique, name: 'idx_participants_name', note: 'Spec: unique names in pass-and-play']
+    (player_id) [name: 'idx_participants_player', note: 'Profile: match history and accuracy per player']
+  }
+}
+
+Table match_answers {
+  id text [pk, note: 'UUID made on the phone']
+  participant_id text [not null, ref: > match_participants.id, note: 'ON DELETE CASCADE']
+  question_number integer [not null, note: 'Order in the match, from 1 (challenges replay this order)']
+  cached_question_id text [null, ref: > cached_questions.id, note: 'Set for API / challenge questions']
+  pack_question_id text [null, ref: > pack_questions.id, note: 'Set for custom pack questions']
+  chosen_answer text [null, note: 'NULL = skipped or time ran out']
+  is_correct integer [not null, default: 0, note: 'CHECK (is_correct IN (0,1))']
+  time_taken_ms integer [not null, note: 'CHECK (time_taken_ms >= 0)']
+
+  Note: "CHECK ((cached_question_id IS NULL) <> (pack_question_id IS NULL)) -- exactly one question source"
+
+  indexes {
+    (participant_id, question_number) [unique, name: 'idx_answers_order', note: 'Results & Review: a participant\'s answers in order']
+  }
+}
+
+Table pending_scores {
+  participant_id text [pk, ref: - match_participants.id, note: 'One queue row per score; also the Firestore document id, so a retry overwrites instead of adding; ON DELETE NO ACTION']
+  week_key text [not null, note: "ISO week of the match computed in UTC, e.g. '2026-W49'; used for the weekly best score"]
+  status text [not null, default: 'pending', note: "CHECK (status IN ('pending','failed','submitted'))"]
+  attempts integer [not null, default: 0]
+  created_at integer [not null, note: 'Unix ms; queue order']
+  last_attempt_at integer [null, note: 'Unix ms; spacing out retries']
+  last_error text [null]
+
+  indexes {
+    (status, created_at) [name: 'idx_pending_scores_queue', note: 'Sync worker: rows not yet submitted, oldest first']
+  }
+}
+
+Table pending_changes {
+  id text [pk, note: 'UUID made on the phone']
+  entity_type text [not null, note: "CHECK (entity_type IN ('pack','challenge')); add types later"]
+  entity_id text [not null, note: "Row id in that table: question_packs.id, or matches.id for a sent challenge (no FK: it can point to different tables)"]
+  operation text [not null, note: "CHECK (operation IN ('create','update','delete'))"]
+  status text [not null, default: 'pending', note: "CHECK (status IN ('pending','failed','submitted'))"]
+  attempts integer [not null, default: 0]
+  created_at integer [not null, note: 'Unix ms; queue order']
+  last_attempt_at integer [null, note: 'Unix ms; spacing out retries']
+  last_error text [null]
+
+  indexes {
+    (entity_type, entity_id) [unique, name: 'idx_pending_changes_entity', note: 'One row per pack: repeated edits merge, latest version is uploaded']
+    (status, created_at) [name: 'idx_pending_changes_queue', note: 'Sync worker: rows not yet submitted, oldest first']
+  }
+}
+
+Note implementation_rules {
+'''
+- Foreign keys are OFF by default in SQLite: run PRAGMA foreign_keys = ON on every connection (sqflite onConfigure).
+- All timestamps are Unix ms; week_key is computed in UTC on every device.
+- Guest registers (same uid via linkWithCredential): is_guest -> 0, and all their finished matches are queued in pending_scores.
+- Guest logs into an existing account (new uid): the guest's participants are moved to the account uid, then their finished matches are queued like above.
+- Queue merge (pending_changes, one row per entity): create+update = create; update+update = update; any+delete = delete; create+delete before first upload = remove the row; every merge resets status to pending.
+'''
+}

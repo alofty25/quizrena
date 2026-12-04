@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/errors/game_state_exception.dart';
 import '../core/game/game_engine.dart';
 import '../core/game/game_state.dart';
 import '../core/game/score_calculator.dart';
@@ -18,30 +19,48 @@ typedef PeriodicTimerFactory = Timer Function(
   void Function(Timer timer) callback,
 );
 
+/// Clock signature returning the current timestamp.
+///
+/// Injectable so tests can advance time deterministically without sleeps.
+typedef Clock = DateTime Function();
+
 /// ViewModel for the Question screen and Results & Review screen.
 ///
-/// Owns the active [GameEngine] and per-question countdown timer so screen
-/// rotations preserve the active question, remaining timer, score, streak,
-/// lifelines, and pre-shuffled options.
+/// Owns the active [GameEngine], transient per-question selection state, and a
+/// timestamp-anchored countdown timer so screen rotations preserve the active
+/// question, exact remaining time, score, streak, selected answer, lifelines,
+/// and pre-shuffled options.
 class GameViewModel extends ChangeNotifier {
   GameViewModel({
     ScoreCalculator scoreCalculator = const ScoreCalculator(),
     Random? random,
     PeriodicTimerFactory? timerFactory,
+    Clock? clock,
+    this._tickInterval = defaultTickInterval,
     this._enableAutoTimer = true,
   }) : _scoreCalculator = scoreCalculator,
        _random = random,
        _timerFactory = timerFactory ?? Timer.periodic,
+       _clock = clock ?? DateTime.now,
        _engine = GameEngine(scoreCalculator: scoreCalculator, random: random);
+
+  /// Default periodic ticker cadence used to refresh countdown UI and detect
+  /// expiry promptly without drifting.
+  static const Duration defaultTickInterval = Duration(milliseconds: 250);
 
   final ScoreCalculator _scoreCalculator;
   final Random? _random;
   final PeriodicTimerFactory _timerFactory;
+  final Clock _clock;
+  final Duration _tickInterval;
   final bool _enableAutoTimer;
 
   GameEngine _engine;
   Timer? _timer;
-  int _remainingSeconds = 0;
+  DateTime? _questionStartedAt;
+  Duration _elapsedBeforePause = Duration.zero;
+  bool _isPaused = false;
+  String? _selectedOption;
 
   /// Current game lifecycle state (`setup`, `playing`, or `finished`).
   GameState get state => _engine.state;
@@ -62,11 +81,69 @@ class GameViewModel extends ChangeNotifier {
   /// Options removed on the active question by 50/50.
   Set<String> get eliminatedOptions => _engine.eliminatedOptions;
 
-  /// Seconds remaining on the active question countdown.
-  int get remainingSeconds => _remainingSeconds;
+  /// Transient option currently highlighted/selected on the active question
+  /// (before or during answer feedback). Cleared when advancing to the next
+  /// question or ending/resetting the session.
+  String? get selectedOption => _selectedOption;
+
+  /// Whether the active question's countdown is currently paused (e.g., while
+  /// the app is backgrounded).
+  bool get isPaused => _isPaused;
 
   /// Configured duration per question in seconds.
   int get secondsPerQuestion => _engine.secondsPerQuestion;
+
+  /// Configured duration per question as a [Duration].
+  Duration get totalQuestionDuration =>
+      Duration(seconds: _engine.secondsPerQuestion);
+
+  /// Active elapsed duration on the current question, excluding paused time,
+  /// clamped to `[Duration.zero, totalQuestionDuration]`.
+  Duration get elapsedDuration {
+    if (_engine.state != GameState.playing) {
+      return Duration.zero;
+    }
+    Duration elapsed = _elapsedBeforePause;
+    if (!_isPaused && _questionStartedAt != null) {
+      final Duration sinceStart = _clock().difference(_questionStartedAt!);
+      if (sinceStart > Duration.zero) {
+        elapsed += sinceStart;
+      }
+    }
+    if (elapsed > totalQuestionDuration) {
+      return totalQuestionDuration;
+    }
+    return elapsed;
+  }
+
+  /// Remaining duration on the current question computed dynamically from
+  /// `(totalQuestionDuration - elapsedDuration)`.
+  Duration get remainingDuration {
+    if (_engine.state != GameState.playing) {
+      return Duration.zero;
+    }
+    final Duration remaining = totalQuestionDuration - elapsedDuration;
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
+
+  /// Whole seconds remaining on the active question countdown (rounded up so
+  /// `0` is only reported once the timer has actually expired).
+  int get remainingSeconds {
+    final int remainingMs = remainingDuration.inMilliseconds;
+    if (remainingMs <= 0) {
+      return 0;
+    }
+    return (remainingMs / Duration.millisecondsPerSecond).ceil();
+  }
+
+  /// Normalized remaining countdown progress in `[0.0, 1.0]`.
+  double get remainingProgress {
+    final int totalMs = totalQuestionDuration.inMilliseconds;
+    if (_engine.state != GameState.playing || totalMs <= 0) {
+      return 0.0;
+    }
+    return (remainingDuration.inMilliseconds / totalMs).clamp(0.0, 1.0);
+  }
 
   /// Cumulative session score.
   int get score => _engine.score;
@@ -105,50 +182,161 @@ class GameViewModel extends ChangeNotifier {
     int secondsPerQuestion = GameEngine.defaultSecondsPerQuestion,
   }) {
     _engine.start(questions: questions, secondsPerQuestion: secondsPerQuestion);
-    _remainingSeconds = _engine.secondsPerQuestion;
+    _selectedOption = null;
+    _resetQuestionClock();
     _startTimerIfEnabled();
     notifyListeners();
   }
 
-  /// Advances the countdown by one second.
+  /// Highlights [option] as the active question's transient selection so
+  /// rotation preserves the highlighted choice before/during feedback.
   ///
-  /// When [remainingSeconds] reaches `0`, automatically submits a timeout
-  /// (`0` points, streak reset to `0`) and moves to the next question or
-  /// finishes the game.
-  void tickTimer() {
+  /// Throws [GameStateException] if not playing or if [option] was eliminated
+  /// by 50/50. Throws [ArgumentError] if [option] is not a valid option on the
+  /// current question.
+  void selectOption(String option) {
     if (_engine.state != GameState.playing) {
+      throw GameStateException(
+        currentState: _engine.state,
+        action: 'selectOption',
+        message:
+            'Action "selectOption" is only valid while playing '
+            '(current state: ${_engine.state.name}).',
+      );
+    }
+    if (_engine.eliminatedOptions.contains(option)) {
+      throw GameStateException(
+        currentState: _engine.state,
+        action: 'selectOption',
+        message: 'Cannot select option "$option" eliminated by 50/50.',
+      );
+    }
+    if (!_engine.currentQuestion!.options.contains(option)) {
+      throw ArgumentError.value(
+        option,
+        'option',
+        'Selected option is not one of the current question options.',
+      );
+    }
+    if (_selectedOption == option) {
+      return;
+    }
+    _selectedOption = option;
+    notifyListeners();
+  }
+
+  /// Clears any transient [selectedOption] on the active question.
+  void clearSelectedOption() {
+    if (_selectedOption == null) {
+      return;
+    }
+    _selectedOption = null;
+    notifyListeners();
+  }
+
+  /// Evaluates the current timestamp against the active question's deadline.
+  ///
+  /// When remaining time reaches `0`, cancels the periodic ticker immediately,
+  /// records the question as timed out (`0` points, streak reset to `0`), and
+  /// advances to the next question or finishes the game.
+  void tickTimer() {
+    if (_engine.state != GameState.playing || _isPaused) {
       return;
     }
 
-    if (_remainingSeconds > 1) {
-      _remainingSeconds--;
-      notifyListeners();
+    if (remainingDuration <= Duration.zero) {
+      _handleTimeout();
       return;
     }
 
-    _remainingSeconds = 0;
-    _engine.handleTimeout();
+    notifyListeners();
+  }
+
+  /// Pauses the active question's countdown (e.g., when the app moves to the
+  /// background), preserving the exact active elapsed duration up to `clock()`.
+  void pauseTimer() {
+    if (_engine.state != GameState.playing || _isPaused) {
+      return;
+    }
+
+    if (_questionStartedAt != null) {
+      final Duration sinceStart = _clock().difference(_questionStartedAt!);
+      if (sinceStart > Duration.zero) {
+        _elapsedBeforePause += sinceStart;
+      }
+      if (_elapsedBeforePause > totalQuestionDuration) {
+        _elapsedBeforePause = totalQuestionDuration;
+      }
+    }
+
+    _questionStartedAt = null;
+    _cancelTimer();
+    _isPaused = true;
+    notifyListeners();
+  }
+
+  /// Resumes a paused countdown from the exact remaining duration.
+  ///
+  /// If remaining time is already `<= 0`, immediately triggers a timeout
+  /// auto-advance instead of restarting the ticker.
+  void resumeTimer() {
+    if (_engine.state != GameState.playing || !_isPaused) {
+      return;
+    }
+
+    _isPaused = false;
+    _questionStartedAt = _clock();
+
+    if (remainingDuration <= Duration.zero) {
+      _handleTimeout();
+      return;
+    }
+
+    _startTimerIfEnabled();
+    notifyListeners();
+  }
+
+  /// Submits [chosenOption] for the active question using the current
+  /// timestamp-computed [remainingSeconds].
+  void submitAnswer(String chosenOption) {
+    final int remaining = remainingSeconds;
+    _engine.submitAnswer(chosenOption, remainingSeconds: remaining);
+    _selectedOption = null;
     _syncTimerAfterQuestionEnd();
     notifyListeners();
   }
 
-  /// Submits [chosenOption] for the active question at the current
-  /// [remainingSeconds].
-  void submitAnswer(String chosenOption) {
-    _engine.submitAnswer(chosenOption, remainingSeconds: _remainingSeconds);
-    _syncTimerAfterQuestionEnd();
-    notifyListeners();
+  /// Convenience helper that submits the currently highlighted [selectedOption].
+  ///
+  /// Throws [GameStateException] if no option is currently selected or if the
+  /// game is not playing.
+  void submitSelectedAnswer() {
+    final String? option = _selectedOption;
+    if (option == null) {
+      throw GameStateException(
+        currentState: _engine.state,
+        action: 'submitSelectedAnswer',
+        message: 'No option is currently selected to submit.',
+      );
+    }
+    submitAnswer(option);
   }
 
   /// Activates the once-per-game 50/50 lifeline on the active question.
   void useFiftyFifty() {
     _engine.useFiftyFifty();
+    if (_selectedOption != null &&
+        _engine.eliminatedOptions.contains(_selectedOption)) {
+      _selectedOption = null;
+    }
     notifyListeners();
   }
 
   /// Activates the once-per-game Skip lifeline on the active question.
   void skipQuestion() {
-    _engine.skipQuestion(remainingSeconds: _remainingSeconds);
+    final int remaining = remainingSeconds;
+    _engine.skipQuestion(remainingSeconds: remaining);
+    _selectedOption = null;
     _syncTimerAfterQuestionEnd();
     notifyListeners();
   }
@@ -156,28 +344,48 @@ class GameViewModel extends ChangeNotifier {
   /// Explicitly ends an active session (`playing -> finished`).
   void endGame() {
     _engine.endGame();
-    _cancelTimer();
-    _remainingSeconds = 0;
+    _selectedOption = null;
+    _clearTimerState();
     notifyListeners();
   }
 
   /// Cancels any active timer and returns cleanly to [GameState.setup] with a
   /// fresh [GameEngine] for a new match.
   void reset() {
-    _cancelTimer();
+    _clearTimerState();
+    _selectedOption = null;
     _engine = GameEngine(scoreCalculator: _scoreCalculator, random: _random);
-    _remainingSeconds = 0;
+    notifyListeners();
+  }
+
+  void _handleTimeout() {
+    _cancelTimer();
+    _selectedOption = null;
+    _engine.handleTimeout();
+    _syncTimerAfterQuestionEnd();
     notifyListeners();
   }
 
   void _syncTimerAfterQuestionEnd() {
     if (_engine.state == GameState.playing) {
-      _remainingSeconds = _engine.secondsPerQuestion;
+      _resetQuestionClock();
       _startTimerIfEnabled();
     } else {
-      _cancelTimer();
-      _remainingSeconds = 0;
+      _clearTimerState();
     }
+  }
+
+  void _resetQuestionClock() {
+    _elapsedBeforePause = Duration.zero;
+    _questionStartedAt = _clock();
+    _isPaused = false;
+  }
+
+  void _clearTimerState() {
+    _cancelTimer();
+    _questionStartedAt = null;
+    _elapsedBeforePause = Duration.zero;
+    _isPaused = false;
   }
 
   void _startTimerIfEnabled() {
@@ -185,10 +393,7 @@ class GameViewModel extends ChangeNotifier {
     if (!_enableAutoTimer) {
       return;
     }
-    _timer = _timerFactory(
-      const Duration(seconds: 1),
-      (Timer _) => tickTimer(),
-    );
+    _timer = _timerFactory(_tickInterval, (Timer _) => tickTimer());
   }
 
   void _cancelTimer() {

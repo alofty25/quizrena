@@ -8,6 +8,7 @@ This document specifies the pure game engine lifecycle, lifeline rules, and dete
 - `lib/core/errors/game_state_exception.dart`
 - `lib/data/models/match_answer_record.dart`
 - `lib/viewmodels/game_viewmodel.dart`
+- `lib/views/widgets/game_lifecycle_observer.dart`
 
 ---
 
@@ -137,3 +138,33 @@ Continuing from Example 1 (`score = 493`, `currentStreak = 3`, `maxStreak = 3`, 
   - Q5 starts a new streak at `1` (`+0` streak bonus).
   - Q6 (Skip) records `chosenAnswer = null`, `wasSkipped = true`, `timeTakenSeconds = 5`, awards `0` points, consumes the Skip lifeline, and resets `currentStreak` back to `0`.
   - Q7 (Timeout) records `chosenAnswer = null`, `wasSkipped = false`, `wasTimedOut = true`, `timeTakenSeconds = 15`, awards `0` points, and ensures `currentStreak = 0`.
+
+---
+
+## 5. Countdown Timer & Lifecycle Policy
+
+### Timestamp-Anchored Timing & Rotation Safety
+
+- Rather than decrementing an integer counter on each tick (which drifts under frame jank or resets if a widget rebuilds), `GameViewModel` anchors every question to:
+  - `_questionStartedAt` (from an injectable `DateTime Function() clock`, defaulting to `DateTime.now`), and
+  - `_elapsedBeforePause` (active time accumulated before any pause).
+- Active elapsed time is computed dynamically as:
+  $$\text{elapsed} = \min\!\left(T,\ \text{elapsedBeforePause} + \max\!\left(0,\ \text{clock}() - \text{questionStartedAt}\right)\right)$$
+  and remaining time is $\text{remaining} = \max(0,\ T - \text{elapsed})$, with `remainingSeconds = ceil(remainingMs / 1000)`.
+- Because `GameViewModel` lives in `Provider` above the Question screen and owns both the timer anchor and transient selection state (`selectedOption`), **rotating the device (portrait ↔ landscape) rebuilds the UI without pausing, resetting, or drifting the countdown**, and preserves the active question index, remaining time, score, lifelines, pre-shuffled options, and highlighted selection.
+
+### Background Pause / Resume Policy
+
+- **Policy:** The countdown **pauses whenever the app leaves the foreground** (`AppLifecycleState.inactive`, `hidden`, or `paused`) so players are not unfairly penalized by incoming calls, system dialogs, or notifications, and **resumes from the exact remaining time** when the app returns (`AppLifecycleState.resumed`).
+- **Mechanism:**
+  - `pauseTimer()` freezes `_elapsedBeforePause` up to `clock()`, clears `_questionStartedAt`, cancels the periodic ticker, and sets `isPaused = true`.
+  - `resumeTimer()` sets `_questionStartedAt = clock()`, clears `isPaused`, immediately checks if remaining time is already `<= 0` (triggering timeout if so), and restarts the periodic ticker.
+  - `GameLifecycleObserver` (`WidgetsBindingObserver`) wires these lifecycle states to `GameViewModel` without reacting to `didChangeMetrics`, ensuring screen rotation never pauses or resets the timer.
+
+### Timeout Auto-Advance
+
+- Whenever remaining duration reaches `0` (on a periodic tick or immediately upon resume), `GameViewModel`:
+  1. Cancels the active ticker immediately to prevent double-firing.
+  2. Clears any transient `selectedOption`.
+  3. Records the question via `GameEngine.handleTimeout()` as unanswered/timed out (`chosenAnswer = null`, `isCorrect = false`, `wasTimedOut = true`, `pointsEarned = 0`, `timeTakenSeconds = secondsPerQuestion`, `currentStreak = 0`).
+  4. Resets `_questionStartedAt` and `_elapsedBeforePause` for the next question (or transitions to `GameState.finished` on the final question) and notifies listeners.

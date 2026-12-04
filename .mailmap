@@ -1,0 +1,4 @@
+# Maps old or misspelled git identities to each member's real name and
+# GitHub account, so `git log` and `git shortlog` group commits correctly.
+Ahmed Lotfy <153952425+alofty25@users.noreply.github.com> dark-hunter0 <afarag70325@yahoo.com>
+Mireille Maher <212562890+mireillemaher@users.noreply.github.com> Mireille <mireillemaherkhanna@gamil.com>

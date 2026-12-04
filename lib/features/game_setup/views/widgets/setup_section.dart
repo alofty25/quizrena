@@ -25,7 +25,7 @@ class SetupSection extends StatelessWidget {
             ?trailing,
           ],
         ),
-        SizedBox(height: context.spacing.sm),
+        SizedBox(height: AppSpacing.sm),
         child,
       ],
     );

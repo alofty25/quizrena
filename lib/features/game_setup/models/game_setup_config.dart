@@ -1,4 +1,4 @@
-﻿import 'package:quizrena/features/game_setup/models/difficulty.dart';
+import 'package:quizrena/features/game_setup/models/difficulty.dart';
 import 'package:quizrena/features/game_setup/models/game_mode.dart';
 import 'package:quizrena/features/game_setup/models/trivia_category.dart';
 

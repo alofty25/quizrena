@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/features/game_setup/models/trivia_category.dart';
 
@@ -16,10 +16,9 @@ class CategoryPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final spacing = context.spacing;
     return Wrap(
-      spacing: spacing.sm,
-      runSpacing: spacing.sm,
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
       children: [
         for (final c in categories)
           ChoiceChip(

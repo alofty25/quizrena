@@ -41,7 +41,7 @@ class _GameSetupViewState extends State<_GameSetupView> {
       SnackBar(
         content: Text(
           '${config.category.name} Â· ${config.difficulty.label} Â· '
-              '${config.questionCount} questions',
+          '${config.questionCount} questions',
         ),
       ),
     );
@@ -59,7 +59,6 @@ class _GameSetupViewState extends State<_GameSetupView> {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<GameSetupViewModel>();
-    final spacing = context.spacing;
     final textTheme = Theme.of(context).textTheme;
 
     final categorySection = SetupSection(
@@ -90,9 +89,9 @@ class _GameSetupViewState extends State<_GameSetupView> {
 
     final playersSection = vm.isPassAndPlay
         ? SetupSection(
-      title: 'Players',
-      child: PlayerNamesSection(key: _playersKey),
-    )
+            title: 'Players',
+            child: PlayerNamesSection(key: _playersKey),
+          )
         : null;
 
     final startButton = FilledButton.icon(
@@ -113,7 +112,7 @@ class _GameSetupViewState extends State<_GameSetupView> {
                 children: [
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: EdgeInsets.all(spacing.md),
+                      padding: EdgeInsets.all(AppSpacing.md),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: _spaced([
@@ -121,12 +120,12 @@ class _GameSetupViewState extends State<_GameSetupView> {
                           difficultySection,
                           countSection,
                           ?playersSection,
-                        ], spacing.lg),
+                        ], AppSpacing.lg),
                       ),
                     ),
                   ),
                   Padding(
-                    padding: EdgeInsets.all(spacing.md),
+                    padding: EdgeInsets.all(AppSpacing.md),
                     child: startButton,
                   ),
                 ],
@@ -139,7 +138,7 @@ class _GameSetupViewState extends State<_GameSetupView> {
                 Expanded(
                   flex: 3,
                   child: SingleChildScrollView(
-                    padding: EdgeInsets.all(spacing.lg),
+                    padding: EdgeInsets.all(AppSpacing.lg),
                     child: categorySection,
                   ),
                 ),
@@ -150,19 +149,19 @@ class _GameSetupViewState extends State<_GameSetupView> {
                     children: [
                       Expanded(
                         child: SingleChildScrollView(
-                          padding: EdgeInsets.all(spacing.lg),
+                          padding: EdgeInsets.all(AppSpacing.lg),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: _spaced([
                               difficultySection,
                               countSection,
                               ?playersSection,
-                            ], spacing.lg),
+                            ], AppSpacing.lg),
                           ),
                         ),
                       ),
                       Padding(
-                        padding: EdgeInsets.all(spacing.lg),
+                        padding: EdgeInsets.all(AppSpacing.lg),
                         child: startButton,
                       ),
                     ],

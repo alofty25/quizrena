@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:quizrena/features/game_setup/view_models/game_setup_view_model.dart';
 
 class QuestionCountSelector extends StatelessWidget {

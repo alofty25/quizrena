@@ -1,4 +1,4 @@
-﻿import 'dart:collection';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 import 'package:quizrena/features/game_setup/data/sample_categories.dart';
@@ -15,10 +15,8 @@ class PlayerEntry {
 }
 
 class GameSetupViewModel extends ChangeNotifier {
-  GameSetupViewModel({
-    required this.mode,
-    this.categories = sampleCategories,
-  }) : _category = categories.first {
+  GameSetupViewModel({required this.mode, this.categories = sampleCategories})
+    : _category = categories.first {
     for (var i = 0; i < minPlayers; i++) {
       _players.add(PlayerEntry(_nextId++));
     }
@@ -85,7 +83,7 @@ class GameSetupViewModel extends ChangeNotifier {
     final name = entry.name.trim();
     if (name.isEmpty) return _submitted ? 'Enter a name' : null;
     final duplicate = _players.any(
-          (p) => p.id != id && p.name.trim().toLowerCase() == name.toLowerCase(),
+      (p) => p.id != id && p.name.trim().toLowerCase() == name.toLowerCase(),
     );
     return duplicate ? 'Names must be unique' : null;
   }
@@ -93,7 +91,7 @@ class GameSetupViewModel extends ChangeNotifier {
   bool get isValid {
     if (!isPassAndPlay) return true;
     return _players.every(
-          (p) => p.name.trim().isNotEmpty && playerError(p.id) == null,
+      (p) => p.name.trim().isNotEmpty && playerError(p.id) == null,
     );
   }
 

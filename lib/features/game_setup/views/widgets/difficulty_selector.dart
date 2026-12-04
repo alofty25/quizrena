@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:quizrena/features/game_setup/models/difficulty.dart';
 
 class DifficultySelector extends StatelessWidget {

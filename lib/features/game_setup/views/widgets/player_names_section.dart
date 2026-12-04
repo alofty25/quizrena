@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
@@ -17,7 +17,7 @@ class _PlayerNamesSectionState extends State<PlayerNamesSection> {
   TextEditingController _controllerFor(PlayerEntry player) {
     return _controllers.putIfAbsent(
       player.id,
-          () => TextEditingController(text: player.name),
+      () => TextEditingController(text: player.name),
     );
   }
 
@@ -39,7 +39,6 @@ class _PlayerNamesSectionState extends State<PlayerNamesSection> {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<GameSetupViewModel>();
-    final spacing = context.spacing;
     final players = vm.players;
 
     return Column(
@@ -48,12 +47,13 @@ class _PlayerNamesSectionState extends State<PlayerNamesSection> {
         for (var i = 0; i < players.length; i++)
           Padding(
             key: ValueKey(players[i].id),
-            padding: EdgeInsets.only(bottom: spacing.md),
+            padding: EdgeInsets.only(bottom: AppSpacing.md),
             child: TextField(
               controller: _controllerFor(players[i]),
               textCapitalization: TextCapitalization.words,
-              textInputAction:
-              i == players.length - 1 ? TextInputAction.done : TextInputAction.next,
+              textInputAction: i == players.length - 1
+                  ? TextInputAction.done
+                  : TextInputAction.next,
               inputFormatters: [LengthLimitingTextInputFormatter(15)],
               onChanged: (value) => vm.updatePlayerName(players[i].id, value),
               decoration: InputDecoration(
@@ -62,10 +62,10 @@ class _PlayerNamesSectionState extends State<PlayerNamesSection> {
                 errorText: vm.playerError(players[i].id),
                 suffixIcon: vm.canRemovePlayer
                     ? IconButton(
-                  tooltip: 'Remove player',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => _removePlayer(vm, players[i].id),
-                )
+                        tooltip: 'Remove player',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => _removePlayer(vm, players[i].id),
+                      )
                     : null,
               ),
             ),

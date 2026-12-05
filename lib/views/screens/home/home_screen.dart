@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/game_mode.dart';
 import 'package:quizrena/viewmodels/theme_viewmodel.dart';
@@ -33,7 +34,7 @@ class HomeScreen extends StatelessWidget {
         // LayoutBuilder tells us how wide the screen is right now
         child: LayoutBuilder(
           builder: (context, constraints) {
-            if (constraints.maxWidth >= 600) {
+            if (constraints.maxWidth >= Breakpoints.tablet) {
               return _buildWideLayout(context);
             }
             return _buildPhoneLayout(context);

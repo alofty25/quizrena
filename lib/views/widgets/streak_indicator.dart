@@ -14,7 +14,7 @@ class StreakIndicator extends StatelessWidget {
       child: ListTile(
         leading: Icon(
           Icons.local_fire_department,
-          color: colors.tertiary,
+          color: colors.secondary,
           size: 36,
         ),
         title: Text('$days-day streak', style: textTheme.titleMedium),

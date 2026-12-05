@@ -40,7 +40,7 @@ class _GameSetupViewState extends State<_GameSetupView> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '${config.category.name} Â· ${config.difficulty.label} Â· '
+          '${config.category.name} · ${config.difficulty.label} · '
           '${config.questionCount} questions',
         ),
       ),

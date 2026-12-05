@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/game_mode.dart';
+import 'package:quizrena/views/screens/question/question_screen.dart';
 
 class GameModeCard extends StatelessWidget {
   const GameModeCard({super.key, required this.mode});
@@ -14,7 +15,9 @@ class GameModeCard extends StatelessWidget {
 
     return Card(
       child: InkWell(
-        onTap: () {}, // goes to Game Setup in the "Home real data" task
+        onTap: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => const QuestionScreen())), // goes to Game Setup in the "Home real data" task
         child: Padding(
           padding: AppSpacing.cardPadding,
           child: Column(

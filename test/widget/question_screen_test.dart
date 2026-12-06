@@ -16,16 +16,16 @@ final String _longQuestion = List<String>.filled(
 ).join(' ');
 final List<String> _longOptions = List<String>.generate(
   4,
-      (int i) =>
-  'Answer ${i + 1}: ${List<String>.filled(10, 'a very long option').join(', ')}',
+  (int i) =>
+      'Answer ${i + 1}: ${List<String>.filled(10, 'a very long option').join(', ')}',
 );
 
 Future<void> _pump(
-    WidgetTester tester, {
-      required Size size,
-      ThemeData? theme,
-      bool long = false,
-    }) async {
+  WidgetTester tester, {
+  required Size size,
+  ThemeData? theme,
+  bool long = false,
+}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);

@@ -15,9 +15,9 @@ class GameModeCard extends StatelessWidget {
 
     return Card(
       child: InkWell(
-        onTap: () => Navigator.of(
-          context,
-        ).push(MaterialPageRoute<void>(builder: (_) => const QuestionScreen())), // goes to Game Setup in the "Home real data" task
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const QuestionScreen()),
+        ), // temporary: goes to Game Setup once navigation is wired
         child: Padding(
           padding: AppSpacing.cardPadding,
           child: Column(

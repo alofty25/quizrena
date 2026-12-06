@@ -57,8 +57,22 @@ class _AuthScreenState extends State<AuthScreen> {
               validator: AuthValidators.validatePassword,
             ),
 
-            FilledButton(
+
+
+            OutlinedButton(
               onPressed: _busy ? null : () {
+                if (mounted) {
+                  setState(() => _isLogin = !_isLogin );
+                }
+              },
+              child: Text(_isLogin? 'First time playing? Signup':'Already have an account? Login')
+            ),
+
+
+
+
+            FilledButton(
+              onPressed: _busy ? null : () async {
                 final isValid = _formKey.currentState!.validate();
                 if (!isValid) {
                   return;
@@ -66,12 +80,42 @@ class _AuthScreenState extends State<AuthScreen> {
                 setState(() {
                   _busy = true;
                 });
+                try {
+                  if (_isLogin) {
+                    await FirebaseAuth.instance.signInWithEmailAndPassword(
+                      email: _emailController.text.trim(),
+                      password: _passwordController.text,
+                    );
+                  } else {
+                    await FirebaseAuth.instance.createUserWithEmailAndPassword(
+                      email: _emailController.text.trim(),
+                      password: _passwordController.text,
+                    );
+                  }
 
+                } on FirebaseAuthException catch (e) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(e.message ?? 'Something went wrong'),)
+                    );
+                  }
+                } finally {
+                  if (mounted) {
+                    setState(() {
+                      setState(() {
+                        _busy = false;
+                      });
+                    });
+                  }
+                }
+                
               },
               child: _busy ? 
               const CircularProgressIndicator()
               : Text('Submit'),
-            )
+            ),
+
+            
 
           ]
           )

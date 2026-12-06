@@ -51,10 +51,7 @@ class _LeaderboardProfileScreenState extends State<LeaderboardProfileScreen> {
             _centered(const RankingList(entries: globalRanking)),
             _centered(const RankingList(entries: weeklyRanking)),
             _centered(
-              ChallengesTab(
-                showSent: _showSent,
-                onChanged: _onChallengeSwitch,
-              ),
+              ChallengesTab(showSent: _showSent, onChanged: _onChallengeSwitch),
             ),
             const ProfileTab(),
           ],

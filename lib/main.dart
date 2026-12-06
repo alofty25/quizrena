@@ -4,9 +4,15 @@ import 'package:provider/provider.dart';
 import 'core/theme/app_theme.dart';
 import 'viewmodels/theme_viewmodel.dart';
 import 'views/screens/home/home_screen.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
+import 'views/screens/auth/auth_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
 
   // Load the persisted theme before the first frame so the app starts in
   // the saved mode — avoids a light/dark flash on startup.
@@ -34,7 +40,7 @@ class QuizrenaApp extends StatelessWidget {
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
             themeMode: viewModel.themeMode,
-            home: const HomeScreen(),
+            home: const AuthScreen(),
           );
         },
       ),

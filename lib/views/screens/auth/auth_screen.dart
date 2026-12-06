@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:quizrena/views/screens/home/home_screen.dart';
 
 import '../../../core/validators/Authvalidators.dart';
 
@@ -93,7 +94,16 @@ class _AuthScreenState extends State<AuthScreen> {
                     );
                   }
 
+                  if (!mounted) return;
+
+                  Navigator.push(context, 
+                  MaterialPageRoute(
+                    builder: (context) => const HomeScreen()
+                    ),
+                  );
+
                 } on FirebaseAuthException catch (e) {
+                  debugPrint('Firebase Auth error: ${e.code} — ${e.message}');
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(content: Text(e.message ?? 'Something went wrong'),)

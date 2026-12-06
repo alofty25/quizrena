@@ -13,13 +13,12 @@ class AuthValidators {
     return null;
   }
 
-
   static String? validatePassword(String? value) {
-    if (value == null || value.isEmpty){
+    if (value == null || value.isEmpty) {
       return 'Please enter your password';
     }
 
-    if (value.length < 6 ) {
+    if (value.length < 6) {
       return 'Password must atleast be 6 characters';
     }
 

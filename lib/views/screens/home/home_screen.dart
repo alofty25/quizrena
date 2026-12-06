@@ -14,8 +14,6 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Quizrena'),
@@ -58,8 +56,9 @@ class HomeScreen extends StatelessWidget {
     return ListView(
       padding: AppSpacing.pagePadding,
       children: [
-        Padding(padding: EdgeInsets.all(8),
-        child:Text(email != null ? 'Welcome $email' : 'welcome back')
+        Padding(
+          padding: EdgeInsets.all(8),
+          child: Text(email != null ? 'Welcome $email' : 'welcome back'),
         ),
         const DailyChallengeCard(),
         const SizedBox(height: AppSpacing.sm),
@@ -88,8 +87,11 @@ class HomeScreen extends StatelessWidget {
             flex: 2,
             child: ListView(
               children: [
-                Padding(padding: EdgeInsets.all(8),
-                child:Text(email != null ? 'Welcome $email' : 'welcome back')
+                Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Text(
+                    email != null ? 'Welcome $email' : 'welcome back',
+                  ),
                 ),
                 const DailyChallengeCard(),
                 const SizedBox(height: AppSpacing.sm),

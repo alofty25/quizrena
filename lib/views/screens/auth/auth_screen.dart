@@ -2,7 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:quizrena/views/screens/home/home_screen.dart';
 
-import '../../../core/validators/Authvalidators.dart';
+import '../../../core/validators/auth_validators.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -26,110 +26,109 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
-
-
   @override
-  Widget build(BuildContext context){
+  Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_isLogin? 'Login' : 'Signup'),
-      ),
+      appBar: AppBar(title: Text(_isLogin ? 'Login' : 'Signup')),
       body: Form(
         key: _formKey,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
-              spacing: 16,
-              children: [
-            TextFormField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
-                labelText: 'Email',
+            spacing: 16,
+            children: [
+              TextFormField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Email'),
+                validator: AuthValidators.validateEmail,
               ),
-              validator: AuthValidators.validateEmail,
-            ),
-            TextFormField(
-              controller: _passwordController,
-              keyboardType: TextInputType.visiblePassword,
-              decoration: const InputDecoration(
-                labelText: 'Password',
+              TextFormField(
+                controller: _passwordController,
+                keyboardType: TextInputType.visiblePassword,
+                decoration: const InputDecoration(labelText: 'Password'),
+                validator: AuthValidators.validatePassword,
               ),
-              validator: AuthValidators.validatePassword,
-            ),
 
+              OutlinedButton(
+                onPressed: _busy
+                    ? null
+                    : () {
+                        if (context.mounted) {
+                          setState(() => _isLogin = !_isLogin);
+                        }
+                      },
+                child: Text(
+                  _isLogin
+                      ? 'First time playing? Signup'
+                      : 'Already have an account? Login',
+                ),
+              ),
 
+              FilledButton(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        final isValid = _formKey.currentState!.validate();
+                        if (!isValid) {
+                          return;
+                        }
+                        setState(() {
+                          _busy = true;
+                        });
+                        try {
+                          if (_isLogin) {
+                            await FirebaseAuth.instance
+                                .signInWithEmailAndPassword(
+                                  email: _emailController.text.trim(),
+                                  password: _passwordController.text,
+                                );
+                          } else {
+                            await FirebaseAuth.instance
+                                .createUserWithEmailAndPassword(
+                                  email: _emailController.text.trim(),
+                                  password: _passwordController.text,
+                                );
+                          }
 
-            OutlinedButton(
-              onPressed: _busy ? null : () {
-                if (mounted) {
-                  setState(() => _isLogin = !_isLogin );
-                }
-              },
-              child: Text(_isLogin? 'First time playing? Signup':'Already have an account? Login')
-            ),
+                          if (!context.mounted) return;
 
-
-
-
-            FilledButton(
-              onPressed: _busy ? null : () async {
-                final isValid = _formKey.currentState!.validate();
-                if (!isValid) {
-                  return;
-                }
-                setState(() {
-                  _busy = true;
-                });
-                try {
-                  if (_isLogin) {
-                    await FirebaseAuth.instance.signInWithEmailAndPassword(
-                      email: _emailController.text.trim(),
-                      password: _passwordController.text,
-                    );
-                  } else {
-                    await FirebaseAuth.instance.createUserWithEmailAndPassword(
-                      email: _emailController.text.trim(),
-                      password: _passwordController.text,
-                    );
-                  }
-
-                  if (!mounted) return;
-
-                  Navigator.push(context, 
-                  MaterialPageRoute(
-                    builder: (context) => const HomeScreen()
-                    ),
-                  );
-
-                } on FirebaseAuthException catch (e) {
-                  debugPrint('Firebase Auth error: ${e.code} — ${e.message}');
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(e.message ?? 'Something went wrong'),)
-                    );
-                  }
-                } finally {
-                  if (mounted) {
-                    setState(() {
-                      setState(() {
-                        _busy = false;
-                      });
-                    });
-                  }
-                }
-                
-              },
-              child: _busy ? 
-              const CircularProgressIndicator()
-              : Text('Submit'),
-            ),
-
-            
-
-          ]
-          )
-      ),
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const HomeScreen(),
+                            ),
+                          );
+                        } on FirebaseAuthException catch (e) {
+                          debugPrint(
+                            'Firebase Auth error: ${e.code} — ${e.message}',
+                          );
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  e.message ?? 'Something went wrong',
+                                ),
+                              ),
+                            );
+                          }
+                        } finally {
+                          if (context.mounted) {
+                            setState(() {
+                              setState(() {
+                                _busy = false;
+                              });
+                            });
+                          }
+                        }
+                      },
+                child: _busy
+                    ? const CircularProgressIndicator()
+                    : Text('Submit'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

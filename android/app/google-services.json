@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "170227000087",
+    "project_id": "quizerna-eddc6",
+    "storage_bucket": "quizerna-eddc6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:170227000087:android:c09f505a09b2f2cbae4d52",
+        "android_client_info": {
+          "package_name": "com.quizrena.quizrena"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCVPvCUJ65LCD_8KrZoUzKwGzyWDXMIpbg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'core/theme/app_theme.dart';
 import 'viewmodels/theme_viewmodel.dart';
-import 'views/screens/home/home_screen.dart';
+import 'views/screens/splash_auth/login_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,7 +34,8 @@ class QuizrenaApp extends StatelessWidget {
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
             themeMode: viewModel.themeMode,
-            home: const HomeScreen(),
+            // TODO: Replace with Splash/Router once navigation is implemented.
+            home: const LoginScreen(),
           );
         },
       ),

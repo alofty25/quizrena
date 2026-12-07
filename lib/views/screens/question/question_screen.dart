@@ -6,6 +6,8 @@ import 'package:quizrena/views/screens/question/widgets/answer_options_layout.da
 import 'package:quizrena/views/screens/question/widgets/lifeline_bar.dart';
 import 'package:quizrena/views/screens/question/widgets/question_card.dart';
 import 'package:quizrena/views/screens/question/widgets/question_header.dart';
+import 'package:quizrena/views/screens/results/results_screen.dart';
+import 'package:quizrena/views/screens/results/sample_results.dart';
 
 const String _sampleQuestion =
     'Which planet in the solar system has the most confirmed moons?';
@@ -89,6 +91,19 @@ class _QuestionScreenState extends State<QuestionScreen> {
     });
   }
 
+  void _showResults() {
+    final records = buildSampleRecords();
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => ResultsScreen(
+          records: records,
+          score: sampleScore(records),
+          totalTimeSeconds: sampleTotalTime(records),
+        ),
+      ),
+    );
+  }
+
   void _useFiftyFifty() {
     setState(() {
       _fiftyFiftyUsed = true;
@@ -161,6 +176,22 @@ class _QuestionScreenState extends State<QuestionScreen> {
                                     onTap: () => _onOptionTap(i),
                                   ),
                               ],
+                            ),
+                            AnimatedSize(
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeOutCubic,
+                              child: _revealed
+                                  ? Padding(
+                                      padding: const EdgeInsets.only(
+                                        top: AppSpacing.lg,
+                                      ),
+                                      child: FilledButton.icon(
+                                        onPressed: _showResults,
+                                        icon: const Icon(Icons.emoji_events),
+                                        label: const Text('See results'),
+                                      ),
+                                    )
+                                  : const SizedBox(width: double.infinity),
                             ),
                           ],
                         ),

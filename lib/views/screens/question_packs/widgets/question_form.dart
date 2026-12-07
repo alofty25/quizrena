@@ -47,7 +47,10 @@ class QuestionForm extends StatelessWidget {
                   minLines: 1,
                   maxLines: 3,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(labelText: 'Question'),
+                  decoration: InputDecoration(
+                    labelText: 'Question',
+                    fillColor: colors.surfaceContainerHighest,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 for (var i = 0; i < 4; i++)
@@ -66,6 +69,7 @@ class QuestionForm extends StatelessWidget {
                             controller: draft.options[i],
                             decoration: InputDecoration(
                               labelText: 'Option ${_letters[i]}',
+                              fillColor: colors.surfaceContainerHighest,
                             ),
                           ),
                         ),

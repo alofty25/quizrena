@@ -46,14 +46,17 @@ class PackEditor extends StatelessWidget {
               padding: AppSpacing.pagePadding,
               sliver: SliverList.list(
                 children: [
-                  _EditorHeader(draft: draft, pack: pack),
+                  _EditorHeader(
+                    draft: draft,
+                    pack: pack,
+                    onDelete: draft.isNew ? null : onDelete,
+                  ),
                   const SizedBox(height: AppSpacing.md),
                   EditorActions(
                     shared: shared,
                     onSave: onSave,
                     onPlay: onPlay,
                     onShare: onShare,
-                    onDelete: draft.isNew ? null : onDelete,
                     onCopy: onCopy,
                   ),
                   if (!shared) ...[
@@ -118,10 +121,15 @@ class PackEditor extends StatelessWidget {
 }
 
 class _EditorHeader extends StatelessWidget {
-  const _EditorHeader({required this.draft, required this.pack});
+  const _EditorHeader({
+    required this.draft,
+    required this.pack,
+    required this.onDelete,
+  });
 
   final PackDraft draft;
   final QuestionPack pack;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -160,6 +168,13 @@ class _EditorHeader extends StatelessWidget {
                   decoration: const InputDecoration(labelText: 'Pack name'),
                 ),
         ),
+        if (!pack.isShared)
+          IconButton(
+            onPressed: onDelete,
+            icon: const Icon(Icons.delete_outline),
+            color: colors.error,
+            tooltip: 'Delete pack',
+          ),
       ],
     );
   }

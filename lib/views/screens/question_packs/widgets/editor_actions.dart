@@ -8,7 +8,6 @@ class EditorActions extends StatelessWidget {
     required this.onSave,
     required this.onPlay,
     required this.onShare,
-    required this.onDelete,
     required this.onCopy,
   });
 
@@ -16,57 +15,66 @@ class EditorActions extends StatelessWidget {
   final VoidCallback? onSave;
   final VoidCallback? onPlay;
   final VoidCallback? onShare;
-  final VoidCallback? onDelete;
   final VoidCallback? onCopy;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final compact = OutlinedButton.styleFrom(
+      padding: AppSpacing.horizontal(AppSpacing.md),
+    );
 
     if (shared) {
-      return Wrap(
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.sm,
+      return Row(
         children: [
-          FilledButton.icon(
-            onPressed: onPlay,
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('Play'),
+          Expanded(
+            child: FilledButton.icon(
+              onPressed: onPlay,
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Play'),
+            ),
           ),
-          OutlinedButton.icon(
-            onPressed: onCopy,
-            icon: const Icon(Icons.library_add),
-            label: const Text('Save a copy'),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: onCopy,
+              style: compact,
+              icon: const Icon(Icons.library_add),
+              label: const Text('Save a copy'),
+            ),
           ),
         ],
       );
     }
 
-    return Wrap(
-      spacing: AppSpacing.sm,
-      runSpacing: AppSpacing.sm,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    return Row(
       children: [
-        FilledButton.icon(
-          onPressed: onSave,
-          icon: const Icon(Icons.save),
-          label: const Text('Save'),
+        Expanded(
+          child: FilledButton.icon(
+            onPressed: onSave,
+            style: FilledButton.styleFrom(
+              padding: AppSpacing.horizontal(AppSpacing.md),
+            ),
+            icon: const Icon(Icons.save),
+            label: const Text('Save'),
+          ),
         ),
-        OutlinedButton.icon(
-          onPressed: onPlay,
-          icon: const Icon(Icons.play_arrow_rounded),
-          label: const Text('Play'),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: onPlay,
+            style: compact,
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('Play'),
+          ),
         ),
-        OutlinedButton.icon(
-          onPressed: onShare,
-          icon: const Icon(Icons.share),
-          label: const Text('Share'),
-        ),
-        IconButton(
-          onPressed: onDelete,
-          icon: const Icon(Icons.delete_outline),
-          color: colors.error,
-          tooltip: 'Delete pack',
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: onShare,
+            style: compact,
+            icon: const Icon(Icons.share),
+            label: const Text('Share'),
+          ),
         ),
       ],
     );

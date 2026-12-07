@@ -2,18 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/question_pack.dart';
 
-const List<IconData> _coverIcons = [
-  Icons.rocket_launch,
-  Icons.lightbulb,
-  Icons.movie,
-  Icons.history_edu,
-  Icons.sports_soccer,
-  Icons.music_note,
-];
-
-IconData packIcon(QuestionPack pack) =>
-    _coverIcons[pack.id.hashCode % _coverIcons.length];
-
 // Rounded square with a theme gradient, used as the pack's "cover"
 class PackCover extends StatelessWidget {
   const PackCover({super.key, required this.pack, this.size = 56});
@@ -24,6 +12,9 @@ class PackCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final foreground = pack.isShared
+        ? colors.onTertiaryContainer
+        : colors.onPrimaryContainer;
 
     return Container(
       width: size,
@@ -34,17 +25,21 @@ class PackCover extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: pack.isShared
-              ? [colors.tertiaryContainer, colors.secondaryContainer]
+              ? [colors.tertiaryContainer, colors.primaryContainer]
               : [colors.primaryContainer, colors.tertiaryContainer],
         ),
       ),
-      child: Icon(
-        packIcon(pack),
-        size: size * 0.5,
-        color: pack.isShared
-            ? colors.onTertiaryContainer
-            : colors.onPrimaryContainer,
-      ),
+      alignment: Alignment.center,
+      child: pack.name.trim().isEmpty
+          ? Icon(Icons.add, size: size * 0.5, color: foreground)
+          : Text(
+              pack.name.trim()[0].toUpperCase(),
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                color: foreground,
+                fontSize: size * 0.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/question_pack.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
@@ -119,7 +120,8 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final editorOnly = _editing;
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.tablet;
+    final editorOnly = _editing && !wide;
 
     return PopScope(
       canPop: !editorOnly,
@@ -141,7 +143,10 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
                 )
               : null,
         ),
-        body: SafeArea(child: _buildPhoneLayout()),
+        body: SafeArea(child: wide ? _buildWideLayout() : _buildPhoneLayout()),
+        floatingActionButtonLocation: wide
+            ? FloatingActionButtonLocation.startFloat
+            : FloatingActionButtonLocation.endFloat,
         floatingActionButton: editorOnly || _showShared
             ? null
             : FloatingActionButton.extended(
@@ -167,6 +172,29 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
       child: _editing
           ? KeyedSubtree(key: const ValueKey('editor'), child: _buildEditor())
           : KeyedSubtree(key: const ValueKey('list'), child: _buildListPane()),
+    );
+  }
+
+  // Tablet / landscape: list on the left, editor on the right
+  Widget _buildWideLayout() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(flex: 2, child: _buildListPane()),
+        const VerticalDivider(width: 1),
+        Expanded(
+          flex: 3,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 300),
+            child: _editing
+                ? KeyedSubtree(
+                    key: ValueKey(_draft.pack?.id ?? 'new'),
+                    child: _buildEditor(),
+                  )
+                : _PickPackHint(onNewPack: () => _open(null)),
+          ),
+        ),
+      ],
     );
   }
 
@@ -219,6 +247,44 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _PickPackHint extends StatelessWidget {
+  const _PickPackHint({required this.onNewPack});
+
+  final VoidCallback onNewPack;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0.6, end: 1),
+            duration: const Duration(milliseconds: 700),
+            curve: Curves.elasticOut,
+            builder: (context, value, child) =>
+                Transform.scale(scale: value, child: child),
+            child: Icon(Icons.edit_note, size: 96, color: colors.primary),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Pick a pack to edit',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          FilledButton.tonalIcon(
+            onPressed: onNewPack,
+            icon: const Icon(Icons.add),
+            label: const Text('New pack'),
+          ),
+        ],
+      ),
     );
   }
 }

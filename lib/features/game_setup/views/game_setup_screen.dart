@@ -9,6 +9,7 @@ import 'package:quizrena/features/game_setup/views/widgets/difficulty_selector.d
 import 'package:quizrena/features/game_setup/views/widgets/player_names_section.dart';
 import 'package:quizrena/features/game_setup/views/widgets/question_count_selector.dart';
 import 'package:quizrena/features/game_setup/views/widgets/setup_section.dart';
+import 'package:quizrena/views/screens/question/question_screen.dart';
 
 class GameSetupScreen extends StatelessWidget {
   const GameSetupScreen({super.key, this.mode = GameMode.solo});
@@ -37,14 +38,8 @@ class _GameSetupViewState extends State<_GameSetupView> {
   void _onStart(GameSetupViewModel vm) {
     final config = vm.start();
     if (config == null) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '${config.category.name} · ${config.difficulty.label} · '
-          '${config.questionCount} questions',
-        ),
-      ),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const QuestionScreen()));
   }
 
   List<Widget> _spaced(List<Widget> items, double gap) {

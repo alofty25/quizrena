@@ -1,7 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/game_mode.dart';
-import 'package:quizrena/views/screens/question/question_screen.dart';
+import 'package:quizrena/features/game_setup/models/game_mode.dart' as setup;
+import 'package:quizrena/features/game_setup/views/game_setup_screen.dart';
+
+const Map<String, setup.GameMode> _setupModes = {
+  'solo': setup.GameMode.solo,
+  'pass_play': setup.GameMode.passAndPlay,
+  'challenge': setup.GameMode.challengeFriend,
+  'pack': setup.GameMode.customPack,
+};
 
 class GameModeCard extends StatelessWidget {
   const GameModeCard({super.key, required this.mode});
@@ -16,8 +24,12 @@ class GameModeCard extends StatelessWidget {
     return Card(
       child: InkWell(
         onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const QuestionScreen()),
-        ), // temporary: goes to Game Setup once navigation is wired
+          MaterialPageRoute<void>(
+            builder: (_) => GameSetupScreen(
+              mode: _setupModes[mode.id] ?? setup.GameMode.solo,
+            ),
+          ),
+        ),
         child: Padding(
           padding: AppSpacing.cardPadding,
           child: Column(

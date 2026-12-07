@@ -3,6 +3,7 @@ import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/question_pack.dart';
 import 'package:quizrena/views/screens/question_packs/sample_packs.dart';
+import 'package:quizrena/views/screens/question_packs/widgets/pack_list.dart';
 
 class QuestionPacksScreen extends StatefulWidget {
   const QuestionPacksScreen({super.key});
@@ -67,15 +68,16 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
           ),
         ),
         Expanded(
-          child: ListView.builder(
-            itemCount: _visiblePacks.length,
-            itemBuilder: (context, index) {
-              final pack = _visiblePacks[index];
-              return ListTile(
-                title: Text(pack.name),
-                subtitle: Text('${pack.questions.length} questions'),
-              );
-            },
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 300),
+            child: PackList(
+              key: ValueKey(_showShared),
+              packs: _visiblePacks,
+              onOpen: (_) {},
+              emptyMessage: _showShared
+                  ? 'Nothing shared with you yet'
+                  : 'Create your first pack',
+            ),
           ),
         ),
       ],

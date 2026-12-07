@@ -4,13 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:quizrena/core/theme/app_colors.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/views/screens/results/results_screen.dart';
+import 'package:quizrena/views/screens/results/widgets/blazing_border.dart';
 
 // Cards slide up in play order, then swap places one pair at a time
 // until they match the final ranking.
 class PlayerRankingList extends StatefulWidget {
-  const PlayerRankingList({super.key, required this.players});
+  const PlayerRankingList({
+    super.key,
+    required this.players,
+    this.onWinnerRevealed,
+  });
 
   final List<PlayerScore> players;
+  final VoidCallback? onWinnerRevealed;
 
   static const double rowHeight = 64;
 
@@ -69,6 +75,7 @@ class _PlayerRankingListState extends State<PlayerRankingList>
     }
     _swapTimer?.cancel();
     setState(() => _sorted = true);
+    widget.onWinnerRevealed?.call();
   }
 
   int _rankOf(PlayerScore player) =>
@@ -148,56 +155,59 @@ class _PlayerCard extends StatelessWidget {
       scale: isWinner ? 1.03 : 1,
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeOutBack,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 400),
-        padding: AppSpacing.horizontal(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: isWinner
-              ? semantic.streakHighlight
-              : colors.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-        ),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 18,
-              backgroundColor: colors.surface,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 300),
-                transitionBuilder: (child, animation) =>
-                    ScaleTransition(scale: animation, child: child),
-                child: rank == null
-                    ? Icon(
-                        Icons.person,
-                        key: const ValueKey('person'),
-                        color: colors.onSurfaceVariant,
-                      )
-                    : Text(
-                        '$rank',
-                        key: const ValueKey('rank'),
-                        style: textTheme.titleMedium?.copyWith(
-                          color: colors.onSurface,
+      child: BlazingBorder(
+        active: isWinner,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 400),
+          padding: AppSpacing.horizontal(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: isWinner
+                ? semantic.streakHighlight
+                : colors.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+          ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: colors.surface,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  transitionBuilder: (child, animation) =>
+                      ScaleTransition(scale: animation, child: child),
+                  child: rank == null
+                      ? Icon(
+                          Icons.person,
+                          key: const ValueKey('person'),
+                          color: colors.onSurfaceVariant,
+                        )
+                      : Text(
+                          '$rank',
+                          key: const ValueKey('rank'),
+                          style: textTheme.titleMedium?.copyWith(
+                            color: colors.onSurface,
+                          ),
                         ),
-                      ),
+                ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Text(
-                player.name,
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Text(
+                  player.name,
+                  style: textTheme.titleMedium?.copyWith(color: foreground),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (isWinner) ...[
+                Icon(Icons.emoji_events, color: foreground),
+                const SizedBox(width: AppSpacing.sm),
+              ],
+              Text(
+                '${player.score}',
                 style: textTheme.titleMedium?.copyWith(color: foreground),
-                overflow: TextOverflow.ellipsis,
               ),
-            ),
-            if (isWinner) ...[
-              Icon(Icons.emoji_events, color: foreground),
-              const SizedBox(width: AppSpacing.sm),
             ],
-            Text(
-              '${player.score}',
-              style: textTheme.titleMedium?.copyWith(color: foreground),
-            ),
-          ],
+          ),
         ),
       ),
     );

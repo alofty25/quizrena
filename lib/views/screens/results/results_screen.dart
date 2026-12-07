@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/match_answer_record.dart';
+import 'package:quizrena/views/screens/results/widgets/fireworks_overlay.dart';
 import 'package:quizrena/views/screens/results/widgets/player_ranking_list.dart';
 import 'package:quizrena/views/screens/results/widgets/results_actions.dart';
 import 'package:quizrena/views/screens/results/widgets/review_list_item.dart';
@@ -9,7 +10,7 @@ import 'package:quizrena/views/screens/results/widgets/score_summary_card.dart';
 
 typedef PlayerScore = ({String name, int score});
 
-class ResultsScreen extends StatelessWidget {
+class ResultsScreen extends StatefulWidget {
   const ResultsScreen({
     super.key,
     required this.records,
@@ -25,12 +26,19 @@ class ResultsScreen extends StatelessWidget {
   // Only set in pass-and-play
   final List<PlayerScore>? players;
 
-  int get _correctCount => records.where((r) => r.isCorrect).length;
+  @override
+  State<ResultsScreen> createState() => _ResultsScreenState();
+}
+
+class _ResultsScreenState extends State<ResultsScreen> {
+  bool _showFireworks = false;
+
+  int get _correctCount => widget.records.where((r) => r.isCorrect).length;
 
   int get _bestStreak {
     var best = 0;
     var current = 0;
-    for (final record in records) {
+    for (final record in widget.records) {
       current = record.isCorrect ? current + 1 : 0;
       if (current > best) best = current;
     }
@@ -39,18 +47,28 @@ class ResultsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Results')),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth >= Breakpoints.tablet) {
-              return _buildWideLayout(context);
-            }
-            return _buildPhoneLayout(context);
-          },
+    return Stack(
+      children: [
+        Scaffold(
+          appBar: AppBar(title: const Text('Results')),
+          body: SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth >= Breakpoints.tablet) {
+                  return _buildWideLayout(context);
+                }
+                return _buildPhoneLayout(context);
+              },
+            ),
+          ),
         ),
-      ),
+        if (_showFireworks)
+          Positioned.fill(
+            child: FireworksOverlay(
+              onFinished: () => setState(() => _showFireworks = false),
+            ),
+          ),
+      ],
     );
   }
 
@@ -66,12 +84,10 @@ class ResultsScreen extends StatelessWidget {
                 padding: AppSpacing.pagePadding,
                 sliver: SliverToBoxAdapter(child: _buildSummary()),
               ),
-              if (players != null)
+              if (widget.players != null)
                 SliverPadding(
                   padding: AppSpacing.horizontal(AppSpacing.md),
-                  sliver: SliverToBoxAdapter(
-                    child: PlayerRankingList(players: players!),
-                  ),
+                  sliver: SliverToBoxAdapter(child: _buildRanking()),
                 ),
               SliverPadding(
                 padding: AppSpacing.pagePadding,
@@ -85,7 +101,7 @@ class ResultsScreen extends StatelessWidget {
                   AppSpacing.md,
                 ),
                 sliver: SliverList.builder(
-                  itemCount: records.length,
+                  itemCount: widget.records.length,
                   itemBuilder: _buildReviewItem,
                 ),
               ),
@@ -109,12 +125,13 @@ class ResultsScreen extends StatelessWidget {
             flex: 2,
             child: SingleChildScrollView(
               key: const PageStorageKey('results-summary'),
+              padding: AppSpacing.horizontal(AppSpacing.sm),
               child: Column(
                 children: [
                   _buildSummary(),
-                  if (players != null) ...[
+                  if (widget.players != null) ...[
                     const SizedBox(height: AppSpacing.lg),
-                    PlayerRankingList(players: players!),
+                    _buildRanking(),
                   ],
                   const SizedBox(height: AppSpacing.lg),
                   _buildActions(context),
@@ -133,7 +150,7 @@ class ResultsScreen extends StatelessWidget {
                 Expanded(
                   child: ListView.builder(
                     key: const PageStorageKey('results-review'),
-                    itemCount: records.length,
+                    itemCount: widget.records.length,
                     itemBuilder: _buildReviewItem,
                   ),
                 ),
@@ -147,11 +164,18 @@ class ResultsScreen extends StatelessWidget {
 
   Widget _buildSummary() {
     return ScoreSummaryCard(
-      score: score,
+      score: widget.score,
       correctCount: _correctCount,
-      totalQuestions: records.length,
-      totalTimeSeconds: totalTimeSeconds,
+      totalQuestions: widget.records.length,
+      totalTimeSeconds: widget.totalTimeSeconds,
       bestStreak: _bestStreak,
+    );
+  }
+
+  Widget _buildRanking() {
+    return PlayerRankingList(
+      players: widget.players!,
+      onWinnerRevealed: () => setState(() => _showFireworks = true),
     );
   }
 
@@ -162,7 +186,7 @@ class ResultsScreen extends StatelessWidget {
   Widget _buildReviewItem(BuildContext context, int index) {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: ReviewListItem(record: records[index]),
+      child: ReviewListItem(record: widget.records[index]),
     );
   }
 

@@ -1,5 +1,8 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
+import 'package:quizrena/core/validators/auth_validators.dart';
+import 'package:quizrena/views/screens/home/home_screen.dart';
 import 'package:quizrena/views/widgets/auth_layout.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -16,6 +19,33 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
   bool _hidePassword = true;
+  bool _busy = false;
+
+  Future<void> _register() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _busy = true);
+    try {
+      await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
+      if (!mounted) return;
+      final navigator = Navigator.of(context);
+      navigator.pop();
+      navigator.pushReplacement(
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+      );
+    } on FirebaseAuthException catch (e) {
+      debugPrint('Firebase Auth error: ${e.code} — ${e.message}');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message ?? 'Something went wrong')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -46,6 +76,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             const SizedBox(height: AppSpacing.md),
             TextFormField(
               controller: _emailController,
+              validator: AuthValidators.validateEmail,
               keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(
                 labelText: 'Email',
@@ -55,6 +86,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             const SizedBox(height: AppSpacing.md),
             TextFormField(
               controller: _passwordController,
+              validator: AuthValidators.validatePassword,
               obscureText: _hidePassword,
               decoration: InputDecoration(
                 labelText: 'Password',
@@ -83,8 +115,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
             const SizedBox(height: AppSpacing.lg),
             ElevatedButton(
-              onPressed: () {}, // register logic comes in Sprint 2
-              child: const Text('Register'),
+              onPressed: _busy ? null : _register,
+              child: _busy
+                  ? const CircularProgressIndicator()
+                  : const Text('Register'),
             ),
             TextButton(
               onPressed: () => Navigator.pop(context), // back to Login

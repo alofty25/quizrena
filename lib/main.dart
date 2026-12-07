@@ -5,8 +5,13 @@ import 'core/theme/app_theme.dart';
 import 'viewmodels/theme_viewmodel.dart';
 import 'views/screens/splash_auth/splash_screen.dart';
 
+import 'package:firebase_core/firebase_core.dart';
+
+import 'firebase_options.dart';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // Load the persisted theme before the first frame so the app starts in
   // the saved mode — avoids a light/dark flash on startup.

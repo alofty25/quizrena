@@ -80,10 +80,6 @@ app.*.map.json
 # Quizrena: secrets, signing and generated output
 # ---------------------------------------------------------------------------
 
-# Firebase config
-android/app/google-services.json
-lib/firebase_options.dart
-
 # Environment files
 .env
 .env.*

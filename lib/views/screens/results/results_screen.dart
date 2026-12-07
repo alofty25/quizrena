@@ -3,6 +3,7 @@ import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/match_answer_record.dart';
 import 'package:quizrena/views/screens/results/widgets/player_ranking_list.dart';
+import 'package:quizrena/views/screens/results/widgets/results_actions.dart';
 import 'package:quizrena/views/screens/results/widgets/review_list_item.dart';
 import 'package:quizrena/views/screens/results/widgets/score_summary_card.dart';
 
@@ -53,37 +54,46 @@ class ResultsScreen extends StatelessWidget {
     );
   }
 
+  // Phone: one scrolling column, actions pinned at the bottom
   Widget _buildPhoneLayout(BuildContext context) {
-    return CustomScrollView(
-      key: const PageStorageKey('results-phone'),
-      slivers: [
-        SliverPadding(
-          padding: AppSpacing.pagePadding,
-          sliver: SliverToBoxAdapter(child: _buildSummary()),
-        ),
-        if (players != null)
-          SliverPadding(
-            padding: AppSpacing.horizontal(AppSpacing.md),
-            sliver: SliverToBoxAdapter(
-              child: PlayerRankingList(players: players!),
-            ),
+    return Column(
+      children: [
+        Expanded(
+          child: CustomScrollView(
+            key: const PageStorageKey('results-phone'),
+            slivers: [
+              SliverPadding(
+                padding: AppSpacing.pagePadding,
+                sliver: SliverToBoxAdapter(child: _buildSummary()),
+              ),
+              if (players != null)
+                SliverPadding(
+                  padding: AppSpacing.horizontal(AppSpacing.md),
+                  sliver: SliverToBoxAdapter(
+                    child: PlayerRankingList(players: players!),
+                  ),
+                ),
+              SliverPadding(
+                padding: AppSpacing.pagePadding,
+                sliver: SliverToBoxAdapter(child: _buildReviewHeader(context)),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  0,
+                  AppSpacing.md,
+                  AppSpacing.md,
+                ),
+                sliver: SliverList.builder(
+                  itemCount: records.length,
+                  itemBuilder: _buildReviewItem,
+                ),
+              ),
+            ],
           ),
-        SliverPadding(
-          padding: AppSpacing.pagePadding,
-          sliver: SliverToBoxAdapter(child: _buildReviewHeader(context)),
         ),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            0,
-            AppSpacing.md,
-            AppSpacing.md,
-          ),
-          sliver: SliverList.builder(
-            itemCount: records.length,
-            itemBuilder: _buildReviewItem,
-          ),
-        ),
+        const Divider(height: 1),
+        Padding(padding: AppSpacing.pagePadding, child: _buildActions(context)),
       ],
     );
   }
@@ -110,6 +120,14 @@ class ResultsScreen extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: ReviewListItem(record: records[index]),
+    );
+  }
+
+  Widget _buildActions(BuildContext context) {
+    return ResultsActions(
+      onPlayAgain: () {}, // restarts the match once GameViewModel is wired
+      onHome: () => Navigator.of(context).popUntil((route) => route.isFirst),
+      onSendChallenge: () {}, // challenge links come in a later sprint
     );
   }
 }

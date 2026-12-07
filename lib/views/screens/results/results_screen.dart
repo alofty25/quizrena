@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/match_answer_record.dart';
+import 'package:quizrena/views/screens/results/widgets/review_list_item.dart';
 import 'package:quizrena/views/screens/results/widgets/score_summary_card.dart';
 
 typedef PlayerScore = ({String name, int score});
@@ -53,10 +54,27 @@ class ResultsScreen extends StatelessWidget {
 
   Widget _buildPhoneLayout(BuildContext context) {
     return CustomScrollView(
+      key: const PageStorageKey('results-phone'),
       slivers: [
         SliverPadding(
           padding: AppSpacing.pagePadding,
           sliver: SliverToBoxAdapter(child: _buildSummary()),
+        ),
+        SliverPadding(
+          padding: AppSpacing.pagePadding,
+          sliver: SliverToBoxAdapter(child: _buildReviewHeader(context)),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            0,
+            AppSpacing.md,
+            AppSpacing.md,
+          ),
+          sliver: SliverList.builder(
+            itemCount: records.length,
+            itemBuilder: _buildReviewItem,
+          ),
         ),
       ],
     );
@@ -73,6 +91,17 @@ class ResultsScreen extends StatelessWidget {
       totalQuestions: records.length,
       totalTimeSeconds: totalTimeSeconds,
       bestStreak: _bestStreak,
+    );
+  }
+
+  Widget _buildReviewHeader(BuildContext context) {
+    return Text('Review', style: Theme.of(context).textTheme.titleLarge);
+  }
+
+  Widget _buildReviewItem(BuildContext context, int index) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: ReviewListItem(record: records[index]),
     );
   }
 }

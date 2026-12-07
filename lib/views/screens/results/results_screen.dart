@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
+import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/match_answer_record.dart';
+import 'package:quizrena/views/screens/results/widgets/score_summary_card.dart';
 
 typedef PlayerScore = ({String name, int score});
 
@@ -20,6 +22,18 @@ class ResultsScreen extends StatelessWidget {
   // Only set in pass-and-play
   final List<PlayerScore>? players;
 
+  int get _correctCount => records.where((r) => r.isCorrect).length;
+
+  int get _bestStreak {
+    var best = 0;
+    var current = 0;
+    for (final record in records) {
+      current = record.isCorrect ? current + 1 : 0;
+      if (current > best) best = current;
+    }
+    return best;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -38,10 +52,27 @@ class ResultsScreen extends StatelessWidget {
   }
 
   Widget _buildPhoneLayout(BuildContext context) {
-    return const Center(child: Text('Phone layout'));
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: AppSpacing.pagePadding,
+          sliver: SliverToBoxAdapter(child: _buildSummary()),
+        ),
+      ],
+    );
   }
 
   Widget _buildWideLayout(BuildContext context) {
     return const Center(child: Text('Wide layout'));
+  }
+
+  Widget _buildSummary() {
+    return ScoreSummaryCard(
+      score: score,
+      correctCount: _correctCount,
+      totalQuestions: records.length,
+      totalTimeSeconds: totalTimeSeconds,
+      bestStreak: _bestStreak,
+    );
   }
 }

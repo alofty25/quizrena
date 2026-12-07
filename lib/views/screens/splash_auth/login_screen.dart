@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
+import 'package:quizrena/views/screens/home/home_screen.dart';
 import 'package:quizrena/views/screens/splash_auth/forgot_password_screen.dart';
 import 'package:quizrena/views/screens/splash_auth/register_screen.dart';
 import 'package:quizrena/views/widgets/auth_layout.dart';
@@ -22,6 +23,13 @@ class _LoginScreenState extends State<LoginScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  // Real sign-in comes with Firebase; for now both buttons go straight in
+  void _goHome() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+    );
   }
 
   @override
@@ -75,10 +83,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: const Text('Forgot password?'),
               ),
             ),
-            ElevatedButton(
-              onPressed: () {}, // login logic comes in Sprint 2
-              child: const Text('Log in'),
-            ),
+            ElevatedButton(onPressed: _goHome, child: const Text('Log in')),
             const SizedBox(height: AppSpacing.sm),
             OutlinedButton(
               onPressed: () {
@@ -92,7 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
               child: const Text('Create an account'),
             ),
             TextButton(
-              onPressed: () {}, // guest mode comes in Sprint 2
+              onPressed: _goHome,
               child: const Text('Continue as guest'),
             ),
           ],

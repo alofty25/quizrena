@@ -5,6 +5,7 @@ import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/game_mode.dart';
 import 'package:quizrena/viewmodels/theme_viewmodel.dart';
+import 'package:quizrena/views/screens/leaderboard_profile/leaderboard_profile_screen.dart';
 import 'package:quizrena/views/widgets/daily_challenge_card.dart';
 import 'package:quizrena/views/widgets/game_mode_card.dart';
 import 'package:quizrena/views/widgets/streak_indicator.dart';
@@ -69,7 +70,7 @@ class HomeScreen extends StatelessWidget {
         for (final mode in gameModes)
           SizedBox(height: 140, child: GameModeCard(mode: mode)),
         const SizedBox(height: AppSpacing.md),
-        _buildEntryPoints(),
+        _buildEntryPoints(context),
       ],
     );
   }
@@ -97,7 +98,7 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(height: AppSpacing.sm),
                 const StreakIndicator(days: 3),
                 const SizedBox(height: AppSpacing.md),
-                _buildEntryPoints(),
+                _buildEntryPoints(context),
               ],
             ),
           ),
@@ -118,7 +119,7 @@ class HomeScreen extends StatelessWidget {
   }
 
   // Entry points to the other screens
-  Widget _buildEntryPoints() {
+  Widget _buildEntryPoints(BuildContext context) {
     return Column(
       children: [
         Card(
@@ -126,7 +127,14 @@ class HomeScreen extends StatelessWidget {
             leading: const Icon(Icons.leaderboard),
             title: const Text('Leaderboards & Profile'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () {}, // navigation comes in Sprint 2
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const LeaderboardProfileScreen(),
+                ),
+              );
+            },
           ),
         ),
         Card(

@@ -19,7 +19,7 @@ class AuthValidators {
     }
 
     if (value.length < 6) {
-      return 'Password must atleast be 6 characters';
+      return 'Password must at least be 6 characters';
     }
 
     return null;

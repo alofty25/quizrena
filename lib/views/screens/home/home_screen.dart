@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
@@ -53,14 +52,9 @@ class HomeScreen extends StatelessWidget {
 
   // Phone: everything in one scrolling column
   Widget _buildPhoneLayout(BuildContext context) {
-    final email = FirebaseAuth.instance.currentUser?.email;
     return ListView(
       padding: AppSpacing.pagePadding,
       children: [
-        Padding(
-          padding: EdgeInsets.all(8),
-          child: Text(email != null ? 'Welcome $email' : 'welcome back'),
-        ),
         const DailyChallengeCard(),
         const SizedBox(height: AppSpacing.sm),
         const StreakIndicator(days: 3),
@@ -78,7 +72,6 @@ class HomeScreen extends StatelessWidget {
   // Tablet / landscape: challenge + streak on the left,
   // 2x2 grid of game modes on the right
   Widget _buildWideLayout(BuildContext context) {
-    final email = FirebaseAuth.instance.currentUser?.email;
     return Padding(
       padding: AppSpacing.pagePadding,
       child: Row(
@@ -88,12 +81,6 @@ class HomeScreen extends StatelessWidget {
             flex: 2,
             child: ListView(
               children: [
-                Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Text(
-                    email != null ? 'Welcome $email' : 'welcome back',
-                  ),
-                ),
                 const DailyChallengeCard(),
                 const SizedBox(height: AppSpacing.sm),
                 const StreakIndicator(days: 3),

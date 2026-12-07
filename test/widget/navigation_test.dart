@@ -36,17 +36,27 @@ void main() {
     expect(find.byType(SplashScreen), findsNothing);
   });
 
-  for (final button in ['Log in', 'Continue as guest']) {
-    testWidgets('"$button" goes to home', (tester) async {
-      await _pump(tester, const LoginScreen());
+  testWidgets('empty login shows validation errors', (tester) async {
+    await _pump(tester, const LoginScreen());
 
-      await tester.tap(find.text(button));
-      await tester.pumpAndSettle();
+    await tester.tap(find.text('Log in'));
+    await tester.pumpAndSettle();
 
-      expect(find.byType(HomeScreen), findsOneWidget);
-      expect(find.byType(LoginScreen), findsNothing);
-    });
-  }
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.byType(HomeScreen), findsNothing);
+    expect(find.text('Please enter your email'), findsOneWidget);
+    expect(find.text('Please enter your password'), findsOneWidget);
+  });
+
+  testWidgets('continue as guest goes to home', (tester) async {
+    await _pump(tester, const LoginScreen());
+
+    await tester.tap(find.text('Continue as guest'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.byType(LoginScreen), findsNothing);
+  });
 
   testWidgets('home game mode cards open game setup', (tester) async {
     await _pump(tester, const HomeScreen());

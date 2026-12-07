@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/match_answer_record.dart';
+import 'package:quizrena/views/screens/results/widgets/player_ranking_list.dart';
 import 'package:quizrena/views/screens/results/widgets/review_list_item.dart';
 import 'package:quizrena/views/screens/results/widgets/score_summary_card.dart';
 
@@ -60,6 +61,13 @@ class ResultsScreen extends StatelessWidget {
           padding: AppSpacing.pagePadding,
           sliver: SliverToBoxAdapter(child: _buildSummary()),
         ),
+        if (players != null)
+          SliverPadding(
+            padding: AppSpacing.horizontal(AppSpacing.md),
+            sliver: SliverToBoxAdapter(
+              child: PlayerRankingList(players: players!),
+            ),
+          ),
         SliverPadding(
           padding: AppSpacing.pagePadding,
           sliver: SliverToBoxAdapter(child: _buildReviewHeader(context)),

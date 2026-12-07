@@ -31,6 +31,7 @@ class QuizrenaApp extends StatelessWidget {
         builder: (BuildContext context, ThemeViewModel viewModel, _) {
           return MaterialApp(
             title: 'Quizrena',
+            debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
             themeMode: viewModel.themeMode,

@@ -98,8 +98,51 @@ class ResultsScreen extends StatelessWidget {
     );
   }
 
+  // Tablet / landscape: summary on the left, review on the right
   Widget _buildWideLayout(BuildContext context) {
-    return const Center(child: Text('Wide layout'));
+    return Padding(
+      padding: AppSpacing.pagePadding,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 2,
+            child: SingleChildScrollView(
+              key: const PageStorageKey('results-summary'),
+              child: Column(
+                children: [
+                  _buildSummary(),
+                  if (players != null) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    PlayerRankingList(players: players!),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  _buildActions(context),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            flex: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildReviewHeader(context),
+                const SizedBox(height: AppSpacing.sm),
+                Expanded(
+                  child: ListView.builder(
+                    key: const PageStorageKey('results-review'),
+                    itemCount: records.length,
+                    itemBuilder: _buildReviewItem,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildSummary() {

@@ -3,6 +3,7 @@ import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/question_pack.dart';
 import 'package:quizrena/views/screens/question_packs/pack_draft.dart';
 import 'package:quizrena/views/screens/question_packs/widgets/pack_card.dart';
+import 'package:quizrena/views/screens/question_packs/widgets/question_form.dart';
 import 'package:quizrena/views/screens/question_packs/widgets/question_tile.dart';
 
 class PackEditor extends StatelessWidget {
@@ -32,6 +33,10 @@ class PackEditor extends StatelessWidget {
               sliver: SliverList.list(
                 children: [
                   _EditorHeader(draft: draft, pack: pack),
+                  if (!shared) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    QuestionForm(draft: draft),
+                  ],
                   const SizedBox(height: AppSpacing.lg),
                   _QuestionsHeader(count: draft.questions.length),
                   const SizedBox(height: AppSpacing.sm),
@@ -174,7 +179,7 @@ class _QuestionsHeader extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
-              'No questions yet',
+              'Add your first question above',
               style: textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),

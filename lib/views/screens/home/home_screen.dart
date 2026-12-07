@@ -4,8 +4,6 @@ import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/game_mode.dart';
 import 'package:quizrena/viewmodels/theme_viewmodel.dart';
-import 'package:quizrena/views/screens/results/results_screen.dart';
-import 'package:quizrena/views/screens/results/sample_results.dart';
 import 'package:quizrena/views/widgets/daily_challenge_card.dart';
 import 'package:quizrena/views/widgets/game_mode_card.dart';
 import 'package:quizrena/views/widgets/streak_indicator.dart';
@@ -65,7 +63,7 @@ class HomeScreen extends StatelessWidget {
         for (final mode in gameModes)
           SizedBox(height: 140, child: GameModeCard(mode: mode)),
         const SizedBox(height: AppSpacing.md),
-        _buildEntryPoints(context),
+        _buildEntryPoints(),
       ],
     );
   }
@@ -86,7 +84,7 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(height: AppSpacing.sm),
                 const StreakIndicator(days: 3),
                 const SizedBox(height: AppSpacing.md),
-                _buildEntryPoints(context),
+                _buildEntryPoints(),
               ],
             ),
           ),
@@ -107,7 +105,7 @@ class HomeScreen extends StatelessWidget {
   }
 
   // Entry points to the other screens
-  Widget _buildEntryPoints(BuildContext context) {
+  Widget _buildEntryPoints() {
     return Column(
       children: [
         Card(
@@ -126,38 +124,7 @@ class HomeScreen extends StatelessWidget {
             onTap: () {}, // navigation comes in Sprint 2
           ),
         ),
-        // Temporary links to preview the results screen
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.emoji_events),
-            title: const Text('Results preview (solo)'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _openResults(context),
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.groups),
-            title: const Text('Results preview (pass & play)'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _openResults(context, players: samplePlayers),
-          ),
-        ),
       ],
-    );
-  }
-
-  void _openResults(BuildContext context, {List<PlayerScore>? players}) {
-    final records = buildSampleRecords(50);
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ResultsScreen(
-          records: records,
-          score: sampleScore(records),
-          totalTimeSeconds: sampleTotalTime(records),
-          players: players,
-        ),
-      ),
     );
   }
 }

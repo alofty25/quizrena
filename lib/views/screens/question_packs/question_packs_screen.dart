@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/question_pack.dart';
+import 'package:quizrena/views/screens/question/question_screen.dart';
 import 'package:quizrena/views/screens/question_packs/pack_draft.dart';
 import 'package:quizrena/views/screens/question_packs/sample_packs.dart';
 import 'package:quizrena/views/screens/question_packs/widgets/pack_editor.dart';
@@ -35,6 +37,86 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
 
   void _close() => setState(() => _editing = false);
 
+  void _toast(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _save() {
+    if (_draft.name.text.trim().isEmpty) {
+      _toast('Give your pack a name first');
+      return;
+    }
+    final saved = _draft.toPack(
+      'pack-${DateTime.now().millisecondsSinceEpoch}',
+    );
+    setState(() {
+      final index = _myPacks.indexWhere((pack) => pack.id == saved.id);
+      if (index == -1) {
+        _myPacks.insert(0, saved);
+      } else {
+        _myPacks[index] = saved;
+      }
+    });
+    _draft.markSaved(saved);
+    _toast('Pack saved');
+  }
+
+  void _play() {
+    if (_draft.questions.isEmpty) {
+      _toast('Add at least one question to play');
+      return;
+    }
+    final first = _draft.questions.first;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => QuestionScreen(
+          questionText: first.text,
+          options: first.options,
+          correctIndex: first.correctIndex,
+        ),
+      ),
+    );
+  }
+
+  void _share() {
+    if (_draft.isNew) {
+      _toast('Save the pack before sharing it');
+      return;
+    }
+    Clipboard.setData(
+      ClipboardData(text: 'https://quizrena.app/pack/${_draft.pack!.id}'),
+    );
+    _toast('Share link copied');
+  }
+
+  Future<void> _delete() async {
+    final pack = _draft.pack!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => _DeletePackDialog(name: pack.name),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _myPacks.removeWhere((p) => p.id == pack.id);
+      _editing = false;
+    });
+    _toast('"${pack.name}" deleted');
+  }
+
+  void _copy() {
+    final copy = _draft.pack!.copyWith(
+      id: 'pack-${DateTime.now().millisecondsSinceEpoch}',
+    );
+    setState(() {
+      _myPacks.insert(0, copy);
+      _showShared = false;
+    });
+    _open(copy);
+    _toast('Saved to your packs');
+  }
+
   @override
   Widget build(BuildContext context) {
     final editorOnly = _editing;
@@ -60,6 +142,13 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
               : null,
         ),
         body: SafeArea(child: _buildPhoneLayout()),
+        floatingActionButton: editorOnly || _showShared
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: () => _open(null),
+                icon: const Icon(Icons.add),
+                label: const Text('New pack'),
+              ),
       ),
     );
   }
@@ -82,7 +171,14 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
   }
 
   Widget _buildEditor() {
-    return PackEditor(draft: _draft);
+    return PackEditor(
+      draft: _draft,
+      onSave: _save,
+      onPlay: _play,
+      onShare: _share,
+      onDelete: _delete,
+      onCopy: _copy,
+    );
   }
 
   Widget _buildListPane() {
@@ -121,6 +217,37 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
                   : 'Create your first pack',
             ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DeletePackDialog extends StatelessWidget {
+  const _DeletePackDialog({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return AlertDialog(
+      icon: Icon(Icons.delete_forever, color: colors.error),
+      title: const Text('Delete pack?'),
+      content: Text('"$name" and all of its questions will be removed.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          style: FilledButton.styleFrom(
+            backgroundColor: colors.error,
+            foregroundColor: colors.onError,
+          ),
+          child: const Text('Delete'),
         ),
       ],
     );

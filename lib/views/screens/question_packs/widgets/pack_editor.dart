@@ -2,14 +2,28 @@ import 'package:flutter/material.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/question_pack.dart';
 import 'package:quizrena/views/screens/question_packs/pack_draft.dart';
+import 'package:quizrena/views/screens/question_packs/widgets/editor_actions.dart';
 import 'package:quizrena/views/screens/question_packs/widgets/pack_card.dart';
 import 'package:quizrena/views/screens/question_packs/widgets/question_form.dart';
 import 'package:quizrena/views/screens/question_packs/widgets/question_tile.dart';
 
 class PackEditor extends StatelessWidget {
-  const PackEditor({super.key, required this.draft});
+  const PackEditor({
+    super.key,
+    required this.draft,
+    required this.onSave,
+    required this.onPlay,
+    required this.onShare,
+    required this.onDelete,
+    required this.onCopy,
+  });
 
   final PackDraft draft;
+  final VoidCallback onSave;
+  final VoidCallback onPlay;
+  final VoidCallback onShare;
+  final VoidCallback onDelete;
+  final VoidCallback onCopy;
 
   static const QuestionPack _newPack = QuestionPack(
     id: 'new',
@@ -33,6 +47,15 @@ class PackEditor extends StatelessWidget {
               sliver: SliverList.list(
                 children: [
                   _EditorHeader(draft: draft, pack: pack),
+                  const SizedBox(height: AppSpacing.md),
+                  EditorActions(
+                    shared: shared,
+                    onSave: onSave,
+                    onPlay: onPlay,
+                    onShare: onShare,
+                    onDelete: draft.isNew ? null : onDelete,
+                    onCopy: onCopy,
+                  ),
                   if (!shared) ...[
                     const SizedBox(height: AppSpacing.lg),
                     QuestionForm(draft: draft),

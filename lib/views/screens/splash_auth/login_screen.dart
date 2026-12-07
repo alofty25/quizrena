@@ -53,6 +53,13 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  // Real sign-in comes with Firebase; for now both buttons go straight in
+  void _goHome() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AuthLayout(
@@ -125,7 +132,7 @@ class _LoginScreenState extends State<LoginScreen> {
               child: const Text('Create an account'),
             ),
             TextButton(
-              onPressed: () {}, // guest mode comes in Sprint 2
+              onPressed: _goHome,
               child: const Text('Continue as guest'),
             ),
           ],

@@ -12,17 +12,27 @@ class LifelineBar extends StatelessWidget {
     required this.onFiftyFifty,
     required this.onSkip,
     required this.onMic,
+    this.isListening = false,
   });
 
   final VoidCallback? onFiftyFifty;
   final VoidCallback? onSkip;
   final VoidCallback? onMic;
+  final bool isListening;
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme scheme = Theme.of(context).colorScheme;
     final ButtonStyle compact = OutlinedButton.styleFrom(
       padding: AppSpacing.horizontal(AppSpacing.md),
     );
+    final ButtonStyle micStyle = isListening
+        ? IconButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            backgroundColor: scheme.error,
+            foregroundColor: scheme.onError,
+          )
+        : IconButton.styleFrom(minimumSize: const Size(48, 48));
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -53,9 +63,11 @@ class LifelineBar extends StatelessWidget {
               const SizedBox(width: AppSpacing.md),
               IconButton.filled(
                 onPressed: onMic,
-                icon: const Icon(Icons.mic_rounded),
-                tooltip: 'Answer by voice',
-                style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+                icon: Icon(
+                  isListening ? Icons.stop_rounded : Icons.mic_rounded,
+                ),
+                tooltip: isListening ? 'Stop listening' : 'Answer by voice',
+                style: micStyle,
               ),
             ],
           ),

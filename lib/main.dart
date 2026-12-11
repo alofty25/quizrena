@@ -4,6 +4,9 @@ import 'package:provider/provider.dart';
 import 'core/game/adaptive_difficulty.dart';
 import 'core/game/difficulty_model.dart';
 import 'core/services/flutter_tts_service.dart';
+import 'core/services/microphone_permission_service.dart';
+import 'core/services/speech_recognition_service.dart';
+import 'core/services/speech_to_text_service.dart';
 import 'core/services/tts_service.dart';
 import 'core/theme/app_theme.dart';
 import 'data/datasources/local/app_database.dart';
@@ -53,8 +56,9 @@ Future<void> main() async {
   );
 }
 
-/// Root widget: exposes [ThemeViewModel], [SettingsViewModel], and [TtsService]
-/// to the tree and applies the selected [ThemeMode] to the [MaterialApp].
+/// Root widget: exposes [ThemeViewModel], [SettingsViewModel], [TtsService],
+/// [SpeechRecognitionService], and [MicrophonePermissionService] to the tree
+/// and applies the selected [ThemeMode] to the [MaterialApp].
 class QuizrenaApp extends StatelessWidget {
   const QuizrenaApp({
     super.key,
@@ -63,6 +67,8 @@ class QuizrenaApp extends StatelessWidget {
     required this.database,
     required this.difficultyModel,
     this.ttsService,
+    this.speechService,
+    this.permissionService,
   });
 
   final ThemeViewModel themeViewModel;
@@ -70,6 +76,8 @@ class QuizrenaApp extends StatelessWidget {
   final AppDatabase database;
   final DifficultyModel difficultyModel;
   final TtsService? ttsService;
+  final SpeechRecognitionService? speechService;
+  final MicrophonePermissionService? permissionService;
 
   @override
   Widget build(BuildContext context) {
@@ -92,6 +100,18 @@ class QuizrenaApp extends StatelessWidget {
               service.dispose();
             }
           },
+        ),
+        Provider<SpeechRecognitionService>(
+          create: (_) => speechService ?? SpeechToTextService(),
+          dispose: (_, SpeechRecognitionService service) {
+            if (speechService == null) {
+              service.dispose();
+            }
+          },
+        ),
+        Provider<MicrophonePermissionService>(
+          create: (_) =>
+              permissionService ?? const PermissionHandlerMicrophoneService(),
         ),
         ChangeNotifierProvider<ThemeViewModel>.value(value: themeViewModel),
         ChangeNotifierProvider<SettingsViewModel>.value(

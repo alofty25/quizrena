@@ -4,15 +4,20 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
+import 'package:quizrena/core/services/microphone_permission_service.dart';
+import 'package:quizrena/core/services/speech_recognition_service.dart';
 import 'package:quizrena/core/services/tts_service.dart';
+import 'package:quizrena/core/services/voice_answer_parser.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/question_model.dart';
 import 'package:quizrena/viewmodels/settings_viewmodel.dart';
 import 'package:quizrena/views/screens/question/widgets/answer_option.dart';
 import 'package:quizrena/views/screens/question/widgets/answer_options_layout.dart';
 import 'package:quizrena/views/screens/question/widgets/lifeline_bar.dart';
+import 'package:quizrena/views/screens/question/widgets/microphone_permission_dialog.dart';
 import 'package:quizrena/views/screens/question/widgets/question_card.dart';
 import 'package:quizrena/views/screens/question/widgets/question_header.dart';
+import 'package:quizrena/views/screens/question/widgets/voice_status_banner.dart';
 import 'package:quizrena/views/screens/results/results_screen.dart';
 import 'package:quizrena/views/screens/results/sample_results.dart';
 
@@ -28,8 +33,9 @@ const List<String> _sampleOptions = <String>[
 /// Question screen (screen 4): the screen players spend most of their time on.
 ///
 /// Reads the active question and its options (`A … B … C … D …`) aloud via
-/// [TtsService] when auto-read is enabled, and stops immediately when the
-/// player chooses an answer, skips, or leaves the screen.
+/// [TtsService] when auto-read is enabled, stops immediately when the player
+/// answers, skips, or leaves, and supports answering by voice via
+/// [SpeechRecognitionService].
 class QuestionScreen extends StatefulWidget {
   const QuestionScreen({
     super.key,
@@ -39,6 +45,8 @@ class QuestionScreen extends StatefulWidget {
     this.question,
     this.ttsService,
     this.autoReadEnabled,
+    this.speechService,
+    this.permissionService,
   });
 
   final String questionText;
@@ -47,6 +55,8 @@ class QuestionScreen extends StatefulWidget {
   final Question? question;
   final TtsService? ttsService;
   final bool? autoReadEnabled;
+  final SpeechRecognitionService? speechService;
+  final MicrophonePermissionService? permissionService;
 
   /// Spec rule: answers sit in one column on phones and in a 2x2 grid on
   /// tablets or in landscape.
@@ -63,6 +73,8 @@ class _QuestionScreenState extends State<QuestionScreen>
     with WidgetsBindingObserver {
   /// Widest the content grows on large tablets, so lines stay readable.
   static const double _maxContentWidth = 840;
+  static const String _notUnderstoodMessage =
+      'Didn\'t catch that. Say "A", "option B", or the answer text.';
 
   int? _selected;
   bool _revealed = false;
@@ -71,8 +83,18 @@ class _QuestionScreenState extends State<QuestionScreen>
   final Set<int> _eliminated = <int>{};
 
   TtsService? _ttsService;
+  SpeechRecognitionService? _speechService;
+  MicrophonePermissionService? _permissionService;
+
   bool _autoReadEnabled = true;
   bool _hasInitializedSpeech = false;
+
+  bool _isListening = false;
+  bool _userCancelledListening = false;
+  bool _handledVoiceResult = false;
+  String _partialTranscript = '';
+  String? _voiceFeedback;
+  bool _canRetryVoice = false;
 
   String get _activeQuestionText =>
       widget.question?.question ?? widget.questionText;
@@ -92,6 +114,13 @@ class _QuestionScreenState extends State<QuestionScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _ttsService = widget.ttsService ?? _readOptional<TtsService>(context);
+    _speechService =
+        widget.speechService ??
+        _readOptional<SpeechRecognitionService>(context);
+    _permissionService =
+        widget.permissionService ??
+        _readOptional<MicrophonePermissionService>(context);
+
     final SettingsViewModel? settings = _watchOptional<SettingsViewModel>(
       context,
     );
@@ -120,6 +149,16 @@ class _QuestionScreenState extends State<QuestionScreen>
     if (oldWidget.ttsService != widget.ttsService) {
       _ttsService = widget.ttsService ?? _readOptional<TtsService>(context);
     }
+    if (oldWidget.speechService != widget.speechService) {
+      _speechService =
+          widget.speechService ??
+          _readOptional<SpeechRecognitionService>(context);
+    }
+    if (oldWidget.permissionService != widget.permissionService) {
+      _permissionService =
+          widget.permissionService ??
+          _readOptional<MicrophonePermissionService>(context);
+    }
 
     if (widget.autoReadEnabled != null &&
         widget.autoReadEnabled != _autoReadEnabled) {
@@ -136,6 +175,8 @@ class _QuestionScreenState extends State<QuestionScreen>
       _fiftyFiftyUsed = false;
       _skipUsed = false;
       _eliminated.clear();
+      _clearVoiceState();
+      _cancelListening();
       _stopSpeaking();
       _scheduleSpeakIfEnabled();
     }
@@ -146,12 +187,14 @@ class _QuestionScreenState extends State<QuestionScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _stopSpeaking();
+      _cancelListening();
     }
   }
 
   @override
   void deactivate() {
     _stopSpeaking();
+    _cancelListening();
     super.deactivate();
   }
 
@@ -159,6 +202,7 @@ class _QuestionScreenState extends State<QuestionScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _stopSpeaking();
+    _cancelListening();
     super.dispose();
   }
 
@@ -195,6 +239,249 @@ class _QuestionScreenState extends State<QuestionScreen>
     }
   }
 
+  Future<void> _onMicTap() async {
+    if (_revealed) {
+      return;
+    }
+    if (_isListening) {
+      await _stopListeningByUser();
+      return;
+    }
+
+    final SpeechRecognitionService? speech = _speechService;
+    if (speech == null) {
+      _setVoiceFeedback(
+        'Speech recognition is not available right now.',
+        canRetry: false,
+      );
+      return;
+    }
+
+    _stopSpeaking();
+    _clearVoiceState();
+
+    final bool hasPermission = await _ensureMicrophonePermission();
+    if (!mounted || !hasPermission) {
+      return;
+    }
+
+    _userCancelledListening = false;
+    _handledVoiceResult = false;
+    setState(() {
+      _isListening = true;
+      _partialTranscript = '';
+    });
+
+    final bool started = await speech.startListening(
+      onResult: _onSpeechResult,
+      onListeningChanged: _onListeningChanged,
+      onError: _onSpeechError,
+    );
+
+    if (!mounted) {
+      return;
+    }
+    if (!started && _isListening) {
+      setState(() => _isListening = false);
+    }
+  }
+
+  Future<bool> _ensureMicrophonePermission() async {
+    final MicrophonePermissionService? permissions = _permissionService;
+    if (permissions == null) {
+      return true;
+    }
+
+    final MicrophonePermissionState current = await permissions.checkStatus();
+    if (!mounted) {
+      return false;
+    }
+
+    switch (current) {
+      case MicrophonePermissionState.granted:
+        return true;
+      case MicrophonePermissionState.permanentlyDenied:
+        await _promptOpenSettings(permissions);
+        return false;
+      case MicrophonePermissionState.denied:
+        final bool shouldRequest =
+            await MicrophonePermissionDialog.showRationale(context);
+        if (!mounted || !shouldRequest) {
+          return false;
+        }
+        final MicrophonePermissionState requested = await permissions
+            .requestPermission();
+        if (!mounted) {
+          return false;
+        }
+        if (requested == MicrophonePermissionState.granted) {
+          return true;
+        }
+        if (requested == MicrophonePermissionState.permanentlyDenied) {
+          await _promptOpenSettings(permissions);
+        } else {
+          _setVoiceFeedback(
+            'Microphone access is needed to answer by voice.',
+            canRetry: false,
+          );
+        }
+        return false;
+    }
+  }
+
+  Future<void> _promptOpenSettings(
+    MicrophonePermissionService permissions,
+  ) async {
+    final bool open = await MicrophonePermissionDialog.showSettingsPrompt(
+      context,
+    );
+    if (open) {
+      await permissions.openSettings();
+    }
+  }
+
+  void _onSpeechResult(SpeechTranscript transcript) {
+    if (!mounted || _handledVoiceResult) {
+      return;
+    }
+
+    if (!transcript.isFinal) {
+      setState(() => _partialTranscript = transcript.words);
+      return;
+    }
+
+    _applyFinalTranscript(transcript);
+  }
+
+  void _onListeningChanged(bool listening) {
+    if (!mounted) {
+      return;
+    }
+    if (!listening && _isListening) {
+      if (_userCancelledListening || _handledVoiceResult) {
+        setState(() => _isListening = false);
+        return;
+      }
+
+      if (_partialTranscript.trim().isNotEmpty) {
+        _applyFinalTranscript(
+          SpeechTranscript(words: _partialTranscript, isFinal: true),
+        );
+      } else {
+        setState(() => _isListening = false);
+        _showNotUnderstoodPrompt();
+      }
+    }
+  }
+
+  void _onSpeechError(SpeechFailureReason reason, String message) {
+    if (!mounted || _userCancelledListening || _handledVoiceResult) {
+      return;
+    }
+    setState(() => _isListening = false);
+    switch (reason) {
+      case SpeechFailureReason.permissionDenied:
+        _setVoiceFeedback(
+          'Microphone permission is required for voice answers.',
+          canRetry: false,
+        );
+      case SpeechFailureReason.unavailable:
+        _setVoiceFeedback(
+          'Speech recognition is not available on this device.',
+          canRetry: false,
+        );
+      case SpeechFailureReason.noMatch:
+      case SpeechFailureReason.timeout:
+      case SpeechFailureReason.error:
+        _showNotUnderstoodPrompt();
+    }
+  }
+
+  void _applyFinalTranscript(SpeechTranscript transcript) {
+    _handledVoiceResult = true;
+    final List<String> candidates = <String>[
+      transcript.words,
+      ...transcript.alternates,
+    ];
+    final VoiceAnswerMatch? match = VoiceAnswerParser.parseWithAlternates(
+      candidates,
+      _activeOptions,
+      eliminatedIndices: _eliminated,
+    );
+
+    setState(() {
+      _isListening = false;
+      _partialTranscript = '';
+    });
+
+    if (match != null) {
+      _clearVoiceState();
+      _onOptionTap(match.index);
+      return;
+    }
+
+    _showNotUnderstoodPrompt();
+  }
+
+  Future<void> _stopListeningByUser() async {
+    final SpeechRecognitionService? speech = _speechService;
+    if (speech != null) {
+      await speech.stopListening();
+    }
+    if (!mounted) {
+      return;
+    }
+    if (_isListening && !_handledVoiceResult) {
+      if (_partialTranscript.trim().isNotEmpty) {
+        _applyFinalTranscript(
+          SpeechTranscript(words: _partialTranscript, isFinal: true),
+        );
+      } else {
+        _userCancelledListening = true;
+        setState(() {
+          _isListening = false;
+          _partialTranscript = '';
+        });
+      }
+    }
+  }
+
+  void _cancelListening() {
+    _userCancelledListening = true;
+    _isListening = false;
+    final SpeechRecognitionService? speech = _speechService;
+    if (speech != null) {
+      unawaited(speech.cancelListening());
+    }
+  }
+
+  void _showNotUnderstoodPrompt() {
+    _setVoiceFeedback(_notUnderstoodMessage, canRetry: true);
+  }
+
+  void _setVoiceFeedback(String message, {required bool canRetry}) {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _voiceFeedback = message;
+      _canRetryVoice = canRetry;
+    });
+  }
+
+  void _clearVoiceState() {
+    if (_voiceFeedback == null &&
+        !_canRetryVoice &&
+        _partialTranscript.isEmpty) {
+      return;
+    }
+    setState(() {
+      _voiceFeedback = null;
+      _canRetryVoice = false;
+      _partialTranscript = '';
+    });
+  }
+
   AnswerState _stateFor(int index) {
     if (_eliminated.contains(index)) {
       return AnswerState.eliminated;
@@ -213,12 +500,21 @@ class _QuestionScreenState extends State<QuestionScreen>
     return AnswerState.idle;
   }
 
+  // Shared answer selection handler used by both option taps and voice input.
   // Placeholder flow: the first tap selects, tapping the selected answer
   // again reveals it, and any tap after that starts over.
   void _onOptionTap(int index) {
+    if (_eliminated.contains(index)) {
+      return;
+    }
     if (!_revealed) {
       _stopSpeaking();
     }
+    if (_isListening) {
+      _cancelListening();
+    }
+    _clearVoiceState();
+
     setState(() {
       if (_revealed) {
         _selected = null;
@@ -236,11 +532,13 @@ class _QuestionScreenState extends State<QuestionScreen>
 
   void _onClose() {
     _stopSpeaking();
+    _cancelListening();
     Navigator.of(context).maybePop();
   }
 
   void _showResults() {
     _stopSpeaking();
+    _cancelListening();
     final records = buildSampleRecords();
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
@@ -267,6 +565,8 @@ class _QuestionScreenState extends State<QuestionScreen>
 
   void _useSkip() {
     _stopSpeaking();
+    _cancelListening();
+    _clearVoiceState();
     setState(() {
       _skipUsed = true;
       _selected = null;
@@ -348,12 +648,21 @@ class _QuestionScreenState extends State<QuestionScreen>
                         ),
                       ),
                     ),
+                    VoiceStatusBanner(
+                      isListening: _isListening,
+                      partialTranscript: _partialTranscript,
+                      feedbackMessage: _voiceFeedback,
+                      onStop: _stopListeningByUser,
+                      onRetry: _canRetryVoice ? _onMicTap : null,
+                      onDismiss: _clearVoiceState,
+                    ),
                     LifelineBar(
                       onFiftyFifty: _revealed || _fiftyFiftyUsed
                           ? null
                           : _useFiftyFifty,
                       onSkip: _revealed || _skipUsed ? null : _useSkip,
-                      onMic: () {}, // voice answers are wired in a later task
+                      onMic: _revealed ? null : _onMicTap,
+                      isListening: _isListening,
                     ),
                   ],
                 ),

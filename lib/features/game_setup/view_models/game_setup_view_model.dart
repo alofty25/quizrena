@@ -1,15 +1,19 @@
 import 'dart:collection';
 
 import 'package:flutter/material.dart';
+import 'package:quizrena/core/constants/storage_keys.dart';
+import 'package:quizrena/core/game/adaptive_difficulty.dart';
 import 'package:quizrena/core/errors/trivia_exception.dart';
 import 'package:quizrena/data/models/category_model.dart';
 import 'package:quizrena/data/models/question_model.dart';
+import 'package:quizrena/data/repositories/difficulty_repository.dart';
 import 'package:quizrena/data/repositories/trivia_repository.dart';
 import 'package:quizrena/features/game_setup/data/sample_categories.dart';
 import 'package:quizrena/features/game_setup/models/difficulty.dart';
 import 'package:quizrena/features/game_setup/models/game_mode.dart';
 import 'package:quizrena/features/game_setup/models/game_setup_config.dart';
 import 'package:quizrena/features/game_setup/models/trivia_category.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class PlayerEntry {
   PlayerEntry(this.id, [this.name = '']);
@@ -22,6 +26,7 @@ class GameSetupViewModel extends ChangeNotifier {
   GameSetupViewModel({
     required this.mode,
     this.repository,
+    this.difficultyRepository,
     List<TriviaCategory> categories = sampleCategories,
   }) : _categories = categories,
        _category = categories.first {
@@ -37,6 +42,7 @@ class GameSetupViewModel extends ChangeNotifier {
 
   final GameMode mode;
   final TriviaRepository? repository;
+  final DifficultyRepository? difficultyRepository;
 
   List<TriviaCategory> _categories;
   bool _loading = false;
@@ -48,12 +54,19 @@ class GameSetupViewModel extends ChangeNotifier {
   Difficulty _difficulty = Difficulty.medium;
   int _questionCount = 10;
   bool _submitted = false;
+  bool _adaptive = false;
+  DifficultyDecision? _suggestion;
 
   bool get isPassAndPlay => mode == GameMode.passAndPlay;
   List<TriviaCategory> get categories => _categories;
   bool get isLoading => _loading;
   bool get isOffline => repository?.isOffline ?? false;
   String? get error => _error;
+
+  /// Adaptive difficulty uses solo history, so it is offered in solo only.
+  bool get canAdapt => mode == GameMode.solo && difficultyRepository != null;
+  bool get isAdaptive => _adaptive;
+  String? get adaptiveReason => _adaptive ? _suggestion?.reason : null;
   TriviaCategory get category => _category;
   Difficulty get difficulty => _difficulty;
   int get questionCount => _questionCount;
@@ -120,7 +133,36 @@ class GameSetupViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Restores the saved adaptive choice.
+  Future<void> loadAdaptive() async {
+    if (!canAdapt) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(StorageKeys.adaptiveDifficulty) ?? false) {
+      await _applySuggestion();
+    }
+  }
+
+  Future<void> setAdaptive(bool value) async {
+    if (!canAdapt) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(StorageKeys.adaptiveDifficulty, value);
+    if (value) {
+      await _applySuggestion();
+    } else {
+      _adaptive = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _applySuggestion() async {
+    _suggestion = await difficultyRepository!.suggest();
+    _difficulty = Difficulty.values.byName(_suggestion!.difficulty);
+    _adaptive = true;
+    notifyListeners();
+  }
+
   void selectDifficulty(Difficulty value) {
+    if (_adaptive) return;
     _difficulty = value;
     notifyListeners();
   }

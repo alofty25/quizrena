@@ -11,4 +11,7 @@ class StorageKeys {
   /// SQLCipher key of the local database (secure storage, not
   /// SharedPreferences).
   static const String databaseKey = 'database_key';
+
+  /// Whether Game Setup picks the difficulty from recent rounds.
+  static const String adaptiveDifficulty = 'adaptive_difficulty';
 }

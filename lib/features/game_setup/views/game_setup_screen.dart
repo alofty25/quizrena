@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
+import 'package:quizrena/data/models/question_model.dart';
+import 'package:quizrena/data/sample_data/sample_questions.dart';
 import 'package:quizrena/features/game_setup/models/game_mode.dart';
 import 'package:quizrena/features/game_setup/view_models/game_setup_view_model.dart';
 import 'package:quizrena/features/game_setup/views/widgets/category_picker.dart';
@@ -9,6 +11,7 @@ import 'package:quizrena/features/game_setup/views/widgets/difficulty_selector.d
 import 'package:quizrena/features/game_setup/views/widgets/player_names_section.dart';
 import 'package:quizrena/features/game_setup/views/widgets/question_count_selector.dart';
 import 'package:quizrena/features/game_setup/views/widgets/setup_section.dart';
+import 'package:quizrena/viewmodels/game_viewmodel.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
 
 class GameSetupScreen extends StatelessWidget {
@@ -38,8 +41,31 @@ class _GameSetupViewState extends State<_GameSetupView> {
   void _onStart(GameSetupViewModel vm) {
     final config = vm.start();
     if (config == null) return;
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const QuestionScreen()));
+
+    final List<Question> questions = buildSampleQuestions(
+      count: config.questionCount,
+      category: config.category.name,
+      difficulty: config.difficulty.name,
+    );
+    final GameViewModel? gameViewModel = Provider.of<GameViewModel?>(
+      context,
+      listen: false,
+    );
+    if (gameViewModel != null) {
+      gameViewModel.reset();
+      gameViewModel.startGame(questions: questions);
+    }
+
+    final String playerName = config.playerNames.isNotEmpty
+        ? config.playerNames.first
+        : 'Player 1';
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            QuestionScreen(playerName: playerName, initialQuestions: questions),
+      ),
+    );
   }
 
   List<Widget> _spaced(List<Widget> items, double gap) {

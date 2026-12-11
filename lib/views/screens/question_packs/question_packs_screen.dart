@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
+import 'package:quizrena/data/models/question_model.dart';
 import 'package:quizrena/data/models/question_pack.dart';
+import 'package:quizrena/data/sample_data/sample_questions.dart';
+import 'package:quizrena/viewmodels/game_viewmodel.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
 import 'package:quizrena/views/screens/question_packs/pack_draft.dart';
 import 'package:quizrena/views/screens/question_packs/sample_packs.dart';
@@ -69,14 +73,22 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
       _toast('Add at least one question to play');
       return;
     }
-    final first = _draft.questions.first;
+    final List<Question> questions = questionsFromPack(
+      _draft.questions,
+      packName: _draft.name.text.trim(),
+    );
+    final GameViewModel? gameViewModel = Provider.of<GameViewModel?>(
+      context,
+      listen: false,
+    );
+    if (gameViewModel != null) {
+      gameViewModel.reset();
+      gameViewModel.startGame(questions: questions);
+    }
+
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => QuestionScreen(
-          questionText: first.text,
-          options: first.options,
-          correctIndex: first.correctIndex,
-        ),
+        builder: (_) => QuestionScreen(initialQuestions: questions),
       ),
     );
   }

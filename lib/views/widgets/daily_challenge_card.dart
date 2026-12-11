@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
+import 'package:quizrena/routes/app_routes.dart';
+import 'package:quizrena/routes/route_guards.dart';
 
 class DailyChallengeCard extends StatelessWidget {
   const DailyChallengeCard({super.key});
@@ -41,7 +43,13 @@ class DailyChallengeCard extends StatelessWidget {
               ),
             ),
             ElevatedButton(
-              onPressed: () {}, // connected in Sprint 3
+              onPressed: () {
+                RouteGuards.navigateGuarded(
+                  context,
+                  AppRoutes.dailyChallenge,
+                  featureName: 'Daily Challenge',
+                );
+              },
               child: const Text('Play'),
             ),
           ],

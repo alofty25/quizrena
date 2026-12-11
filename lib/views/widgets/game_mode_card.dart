@@ -3,6 +3,8 @@ import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/game_mode.dart';
 import 'package:quizrena/features/game_setup/models/game_mode.dart' as setup;
 import 'package:quizrena/features/game_setup/views/game_setup_screen.dart';
+import 'package:quizrena/routes/app_routes.dart';
+import 'package:quizrena/routes/route_guards.dart';
 
 const Map<String, setup.GameMode> _setupModes = {
   'solo': setup.GameMode.solo,
@@ -20,15 +22,17 @@ class GameModeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final setup.GameMode setupMode =
+        _setupModes[mode.id] ?? setup.GameMode.solo;
 
     return Card(
       child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => GameSetupScreen(
-              mode: _setupModes[mode.id] ?? setup.GameMode.solo,
-            ),
-          ),
+        onTap: () => RouteGuards.navigateGuarded(
+          context,
+          AppRoutes.gameSetup,
+          arguments: GameSetupRouteArgs(mode: setupMode),
+          featureName: mode.title,
+          fallbackBuilder: (_) => GameSetupScreen(mode: setupMode),
         ),
         child: Padding(
           padding: AppSpacing.cardPadding,

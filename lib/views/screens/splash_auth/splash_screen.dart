@@ -1,7 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
+import 'package:quizrena/routes/app_routes.dart';
+import 'package:quizrena/viewmodels/auth_session_viewmodel.dart';
+import 'package:quizrena/views/screens/home/home_screen.dart';
 import 'package:quizrena/views/screens/splash_auth/login_screen.dart';
 import 'package:quizrena/views/widgets/app_logo.dart';
 
@@ -20,7 +24,7 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer(SplashScreen.delay, _goToLogin);
+    _timer = Timer(SplashScreen.delay, _goNext);
   }
 
   @override
@@ -29,11 +33,29 @@ class _SplashScreenState extends State<SplashScreen> {
     super.dispose();
   }
 
-  void _goToLogin() {
+  void _goNext() {
+    if (!mounted) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    final AuthSessionViewModel? authSession =
+        Provider.of<AuthSessionViewModel?>(context, listen: false);
+    final bool canEnterHome = authSession?.canAccessApp ?? false;
+    final bool hasNamedRoutes =
+        context.findAncestorWidgetOfExactType<MaterialApp>()?.onGenerateRoute !=
+        null;
+
+    if (hasNamedRoutes) {
+      Navigator.of(context).pushNamedAndRemoveUntil<void>(
+        canEnterHome ? AppRoutes.home : AppRoutes.login,
+        (Route<dynamic> _) => false,
+      );
+      return;
+    }
+
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 600),
-        pageBuilder: (_, _, _) => const LoginScreen(),
+        pageBuilder: (_, _, _) =>
+            canEnterHome ? const HomeScreen() : const LoginScreen(),
         transitionsBuilder: (_, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),
       ),

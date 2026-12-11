@@ -20,31 +20,37 @@ import 'migrations.dart';
 /// Only repositories should use it; screens and view-models go through a
 /// repository.
 class AppDatabase {
-  AppDatabase._(this.db)
-    : players = PlayerDao(db),
-      categories = CategoryDao(db),
-      cachedQuestions = CachedQuestionDao(db),
-      questionPacks = QuestionPackDao(db),
-      packQuestions = PackQuestionDao(db),
-      matches = MatchDao(db),
-      participants = MatchParticipantDao(db),
-      answers = MatchAnswerDao(db),
-      pendingScores = PendingScoreDao(db),
-      pendingChanges = PendingChangeDao(db);
+  AppDatabase._(this._db, this._reopen);
 
   static const String fileName = 'quizrena.db';
 
-  final Database db;
-  final PlayerDao players;
-  final CategoryDao categories;
-  final CachedQuestionDao cachedQuestions;
-  final QuestionPackDao questionPacks;
-  final PackQuestionDao packQuestions;
-  final MatchDao matches;
-  final MatchParticipantDao participants;
-  final MatchAnswerDao answers;
-  final PendingScoreDao pendingScores;
-  final PendingChangeDao pendingChanges;
+  Database? _db;
+  final Future<Database> Function() _reopen;
+
+  // Lock and unlock run one after another, in the order they were asked for
+  Future<void> _pending = Future<void>.value();
+
+  /// False while the app is in the background (see DatabaseLifecycle).
+  bool get isOpen => _db != null;
+
+  Database get db {
+    final Database? db = _db;
+    if (db == null) {
+      throw StateError('The database is locked while the app is inactive');
+    }
+    return db;
+  }
+
+  PlayerDao get players => PlayerDao(db);
+  CategoryDao get categories => CategoryDao(db);
+  CachedQuestionDao get cachedQuestions => CachedQuestionDao(db);
+  QuestionPackDao get questionPacks => QuestionPackDao(db);
+  PackQuestionDao get packQuestions => PackQuestionDao(db);
+  MatchDao get matches => MatchDao(db);
+  MatchParticipantDao get participants => MatchParticipantDao(db);
+  MatchAnswerDao get answers => MatchAnswerDao(db);
+  PendingScoreDao get pendingScores => PendingScoreDao(db);
+  PendingChangeDao get pendingChanges => PendingChangeDao(db);
 
   /// Opens the database, creating it on first launch and running any new
   /// migrations when the version goes up.
@@ -64,7 +70,7 @@ class AppDatabase {
         path ?? join(await dbFactory.getDatabasesPath(), fileName);
     final int version = steps.keys.reduce(max);
 
-    final Database db = await dbFactory.openDatabase(
+    Future<Database> openFile() => dbFactory.openDatabase(
       dbPath,
       options: SqlCipherOpenDatabaseOptions(
         password: password,
@@ -76,7 +82,8 @@ class AppDatabase {
             _migrate(db, from, to, steps),
       ),
     );
-    return AppDatabase._(db);
+
+    return AppDatabase._(await openFile(), openFile);
   }
 
   static Future<void> _migrate(
@@ -94,5 +101,31 @@ class AppDatabase {
     }
   }
 
-  Future<void> close() => db.close();
+  /// Closes the file, so its data is only on disk, encrypted, until
+  /// [unlock]. Does nothing if already locked.
+  Future<void> lock() {
+    return _queue(() async {
+      final Database? db = _db;
+      _db = null;
+      await db?.close();
+    });
+  }
+
+  /// Reopens the file after [lock]. Does nothing if already open.
+  Future<void> unlock() {
+    return _queue(() async {
+      _db ??= await _reopen();
+    });
+  }
+
+  /// Completes when every lock and unlock asked for so far is done.
+  Future<void> get settled => _pending;
+
+  Future<void> close() => lock();
+
+  Future<void> _queue(Future<void> Function() step) {
+    final Future<void> next = _pending.then((_) => step());
+    _pending = next.catchError((Object _) {});
+    return next;
+  }
 }

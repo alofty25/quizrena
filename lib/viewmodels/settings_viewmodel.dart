@@ -51,4 +51,3 @@ class SettingsViewModel extends ChangeNotifier {
     return setAutoReadQuestions(!_autoReadQuestions);
   }
 }
-

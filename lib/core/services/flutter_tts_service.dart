@@ -94,4 +94,3 @@ class FlutterTtsService implements TtsService {
     }
   }
 }
-

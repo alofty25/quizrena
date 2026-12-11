@@ -58,4 +58,3 @@ class QuestionSpeechFormatter {
     return '$collapsed.';
   }
 }
-

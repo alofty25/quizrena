@@ -112,4 +112,3 @@ void main() {
     expect(find.byType(SettingsScreen), findsOneWidget);
   });
 }
-

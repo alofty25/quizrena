@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/match_answer_record.dart';
+import 'package:quizrena/data/models/question_model.dart';
+import 'package:quizrena/viewmodels/game_viewmodel.dart';
+import 'package:quizrena/views/screens/question/question_screen.dart';
 import 'package:quizrena/views/screens/results/widgets/fireworks_overlay.dart';
 import 'package:quizrena/views/screens/results/widgets/player_ranking_list.dart';
 import 'package:quizrena/views/screens/results/widgets/results_actions.dart';
@@ -17,6 +21,8 @@ class ResultsScreen extends StatefulWidget {
     required this.score,
     required this.totalTimeSeconds,
     this.players,
+    this.playerName = 'Player 1',
+    this.onPlayAgain,
   });
 
   final List<MatchAnswerRecord> records;
@@ -25,6 +31,8 @@ class ResultsScreen extends StatefulWidget {
 
   // Only set in pass-and-play
   final List<PlayerScore>? players;
+  final String playerName;
+  final VoidCallback? onPlayAgain;
 
   @override
   State<ResultsScreen> createState() => _ResultsScreenState();
@@ -190,9 +198,45 @@ class _ResultsScreenState extends State<ResultsScreen> {
     );
   }
 
+  void _playAgain(BuildContext context) {
+    if (widget.onPlayAgain != null) {
+      widget.onPlayAgain!();
+      return;
+    }
+
+    final GameViewModel? gameViewModel = Provider.of<GameViewModel?>(
+      context,
+      listen: false,
+    );
+    final List<Question> questions =
+        gameViewModel != null && gameViewModel.questions.isNotEmpty
+        ? List<Question>.from(gameViewModel.questions)
+        : widget.records.map((MatchAnswerRecord r) => r.question).toList();
+
+    if (questions.isEmpty) return;
+
+    if (gameViewModel != null) {
+      final int secondsPerQuestion = gameViewModel.secondsPerQuestion;
+      gameViewModel.reset();
+      gameViewModel.startGame(
+        questions: questions,
+        secondsPerQuestion: secondsPerQuestion,
+      );
+    }
+
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => QuestionScreen(
+          playerName: widget.playerName,
+          initialQuestions: questions,
+        ),
+      ),
+    );
+  }
+
   Widget _buildActions(BuildContext context) {
     return ResultsActions(
-      onPlayAgain: () {}, // restarts the match once GameViewModel is wired
+      onPlayAgain: () => _playAgain(context),
       onHome: () => Navigator.of(context).popUntil((route) => route.isFirst),
       onSendChallenge: () {}, // challenge links come in a later sprint
     );

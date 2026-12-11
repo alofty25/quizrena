@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
+import 'package:quizrena/data/repositories/trivia_repository.dart';
 import 'package:quizrena/features/game_setup/models/game_mode.dart';
 import 'package:quizrena/features/game_setup/view_models/game_setup_view_model.dart';
 import 'package:quizrena/features/game_setup/views/widgets/category_picker.dart';
@@ -19,7 +20,10 @@ class GameSetupScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
-      create: (_) => GameSetupViewModel(mode: mode),
+      create: (context) => GameSetupViewModel(
+        mode: mode,
+        repository: context.read<TriviaRepository?>(),
+      )..loadCategories(),
       child: const _GameSetupView(),
     );
   }
@@ -35,11 +39,34 @@ class _GameSetupView extends StatefulWidget {
 class _GameSetupViewState extends State<_GameSetupView> {
   final GlobalKey _playersKey = GlobalKey();
 
-  void _onStart(GameSetupViewModel vm) {
+  Future<void> _onStart(GameSetupViewModel vm) async {
     final config = vm.start();
     if (config == null) return;
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const QuestionScreen()));
+    if (vm.repository == null) {
+      _openQuestions(const QuestionScreen());
+      return;
+    }
+
+    final questions = await vm.loadQuestions(config);
+    if (!mounted) return;
+    if (questions == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(vm.error ?? 'Try again')));
+      return;
+    }
+    final first = questions.first;
+    _openQuestions(
+      QuestionScreen(
+        questionText: first.question,
+        options: first.options,
+        correctIndex: first.correctOptionIndex,
+      ),
+    );
+  }
+
+  void _openQuestions(Widget screen) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
   }
 
   List<Widget> _spaced(List<Widget> items, double gap) {
@@ -58,6 +85,13 @@ class _GameSetupViewState extends State<_GameSetupView> {
 
     final categorySection = SetupSection(
       title: 'Category',
+      trailing: vm.isOffline
+          ? Chip(
+              avatar: const Icon(Icons.cloud_off),
+              label: const Text('Offline'),
+              visualDensity: VisualDensity.compact,
+            )
+          : null,
       child: CategoryPicker(
         categories: vm.categories,
         selected: vm.category,
@@ -90,8 +124,13 @@ class _GameSetupViewState extends State<_GameSetupView> {
         : null;
 
     final startButton = FilledButton.icon(
-      onPressed: () => _onStart(vm),
-      icon: const Icon(Icons.play_arrow_rounded),
+      onPressed: vm.isLoading ? null : () => _onStart(vm),
+      icon: vm.isLoading
+          ? const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.play_arrow_rounded),
       label: const Text('Start'),
     );
 

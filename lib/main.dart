@@ -5,6 +5,8 @@ import 'core/theme/app_theme.dart';
 import 'data/datasources/local/app_database.dart';
 import 'data/datasources/local/database_key.dart';
 import 'data/datasources/local/database_lifecycle.dart';
+import 'data/datasources/remote/trivia_api.dart';
+import 'data/repositories/trivia_repository.dart';
 import 'viewmodels/theme_viewmodel.dart';
 import 'views/screens/splash_auth/splash_screen.dart';
 
@@ -49,6 +51,9 @@ class QuizrenaApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         Provider<AppDatabase>.value(value: database),
+        Provider<TriviaRepository?>(
+          create: (_) => TriviaRepository(database: database, api: TriviaApi()),
+        ),
         ChangeNotifierProvider<ThemeViewModel>.value(value: themeViewModel),
       ],
       child: Consumer<ThemeViewModel>(

@@ -212,4 +212,3 @@ class SpeechToTextService implements SpeechRecognitionService {
     return SpeechFailureReason.error;
   }
 }
-

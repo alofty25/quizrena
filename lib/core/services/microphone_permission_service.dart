@@ -3,11 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 /// Current authorization state for the device microphone.
-enum MicrophonePermissionState {
-  granted,
-  denied,
-  permanentlyDenied,
-}
+enum MicrophonePermissionState { granted, denied, permanentlyDenied }
 
 /// Abstraction over microphone permission checks and requests so UI flows can
 /// show an explanation rationale and be unit/widget tested without OS dialogs.
@@ -76,4 +72,3 @@ class PermissionHandlerMicrophoneService
     return MicrophonePermissionState.denied;
   }
 }
-

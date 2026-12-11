@@ -61,4 +61,3 @@ abstract class SpeechRecognitionService {
   /// Releases resources associated with the speech service.
   Future<void> dispose();
 }
-

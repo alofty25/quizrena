@@ -28,8 +28,11 @@ class GameEngine {
   int _score = 0;
   int _currentStreak = 0;
   int _maxStreak = 0;
-  bool _isFiftyFiftyAvailable = true;
-  bool _isSkipAvailable = true;
+  int _playerCount = 1;
+  int _activePlayerIndex = 0;
+  List<bool> _fiftyFiftyAvailable = <bool>[true];
+  List<bool> _skipAvailable = <bool>[true];
+  bool _fiftyFiftyUsedOnCurrentQuestion = false;
   Set<String> _eliminatedOptions = <String>{};
   final List<MatchAnswerRecord> _answerRecords = <MatchAnswerRecord>[];
 
@@ -82,11 +85,67 @@ class GameEngine {
   int get correctCount =>
       _answerRecords.where((MatchAnswerRecord r) => r.isCorrect).length;
 
-  /// Whether the once-per-game 50/50 lifeline is still available.
-  bool get isFiftyFiftyAvailable => _isFiftyFiftyAvailable;
+  /// Number of players in this session (`1` for solo, `2`..`4` for
+  /// pass-and-play).
+  int get playerCount => _playerCount;
 
-  /// Whether the once-per-game Skip lifeline is still available.
-  bool get isSkipAvailable => _isSkipAvailable;
+  /// Zero-based seat index of the currently active player.
+  int get activePlayerIndex => _activePlayerIndex;
+
+  /// Whether the once-per-game 50/50 lifeline is still available for the
+  /// active player.
+  bool get isFiftyFiftyAvailable => _fiftyFiftyAvailable[_activePlayerIndex];
+
+  /// Whether the once-per-game Skip lifeline is still available for the active
+  /// player.
+  bool get isSkipAvailable => _skipAvailable[_activePlayerIndex];
+
+  /// Whether the active player has already used 50/50 in this game.
+  bool get hasUsedFiftyFifty => !isFiftyFiftyAvailable;
+
+  /// Whether the active player has already used Skip in this game.
+  bool get hasUsedSkip => !isSkipAvailable;
+
+  /// Whether the 50/50 lifeline is still available for [playerIndex].
+  bool isFiftyFiftyAvailableFor(int playerIndex) {
+    RangeError.checkValidIndex(
+      playerIndex,
+      _fiftyFiftyAvailable,
+      'playerIndex',
+    );
+    return _fiftyFiftyAvailable[playerIndex];
+  }
+
+  /// Whether the Skip lifeline is still available for [playerIndex].
+  bool isSkipAvailableFor(int playerIndex) {
+    RangeError.checkValidIndex(playerIndex, _skipAvailable, 'playerIndex');
+    return _skipAvailable[playerIndex];
+  }
+
+  /// Serializes lifeline usage flags for [playerIndex] (defaults to
+  /// [activePlayerIndex]) matching the `match_participants` columns in
+  /// `docs/schema.sql`.
+  Map<String, Object?> participantLifelinesDbMap([int? playerIndex]) {
+    final int seat = playerIndex ?? _activePlayerIndex;
+    RangeError.checkValidIndex(seat, _fiftyFiftyAvailable, 'playerIndex');
+    return <String, Object?>{
+      'used_fifty_fifty': _fiftyFiftyAvailable[seat] ? 0 : 1,
+      'used_skip': _skipAvailable[seat] ? 0 : 1,
+    };
+  }
+
+  /// Switches the active player seat (`0 <= playerIndex < playerCount`) while
+  /// playing (e.g. between Pass & Play turns) so each player tracks lifelines
+  /// independently.
+  void setActivePlayer(int playerIndex) {
+    _requirePlaying('setActivePlayer');
+    RangeError.checkValidIndex(
+      playerIndex,
+      _fiftyFiftyAvailable,
+      'playerIndex',
+    );
+    _activePlayerIndex = playerIndex;
+  }
 
   /// Ordered, unmodifiable history of evaluated questions in this session.
   List<MatchAnswerRecord> get answerRecords =>
@@ -106,6 +165,7 @@ class GameEngine {
   void start({
     required List<Question> questions,
     int secondsPerQuestion = defaultSecondsPerQuestion,
+    int playerCount = 1,
   }) {
     if (!_state.canTransitionTo(GameState.playing)) {
       throw GameStateException(
@@ -129,6 +189,13 @@ class GameEngine {
         'Seconds per question must be greater than zero.',
       );
     }
+    if (playerCount < 1) {
+      throw ArgumentError.value(
+        playerCount,
+        'playerCount',
+        'Player count must be at least 1.',
+      );
+    }
 
     _questions = List<Question>.unmodifiable(questions);
     _secondsPerQuestion = secondsPerQuestion;
@@ -136,8 +203,11 @@ class GameEngine {
     _score = 0;
     _currentStreak = 0;
     _maxStreak = 0;
-    _isFiftyFiftyAvailable = true;
-    _isSkipAvailable = true;
+    _playerCount = playerCount;
+    _activePlayerIndex = 0;
+    _fiftyFiftyAvailable = List<bool>.filled(playerCount, true);
+    _skipAvailable = List<bool>.filled(playerCount, true);
+    _fiftyFiftyUsedOnCurrentQuestion = false;
     _eliminatedOptions = <String>{};
     _answerRecords.clear();
     _state = GameState.playing;
@@ -183,6 +253,7 @@ class GameEngine {
       );
     }
     _eliminatedOptions = <String>{};
+    _fiftyFiftyUsedOnCurrentQuestion = false;
     _state = GameState.finished;
   }
 
@@ -246,6 +317,7 @@ class GameEngine {
       timeTakenSeconds: timeTaken,
       pointsEarned: breakdown.totalPoints,
       wasSkipped: false,
+      usedFiftyFifty: _fiftyFiftyUsedOnCurrentQuestion,
     );
     _answerRecords.add(record);
     _advanceOrFinish();
@@ -270,6 +342,7 @@ class GameEngine {
       timeTakenSeconds: _secondsPerQuestion,
       pointsEarned: ScoreCalculator.incorrectPoints,
       wasSkipped: false,
+      usedFiftyFifty: _fiftyFiftyUsedOnCurrentQuestion,
     );
     _answerRecords.add(record);
     _advanceOrFinish();
@@ -285,7 +358,7 @@ class GameEngine {
   /// already used, or if the current question has fewer than two wrong options.
   List<String> useFiftyFifty() {
     _requirePlaying('useFiftyFifty');
-    if (!_isFiftyFiftyAvailable) {
+    if (!isFiftyFiftyAvailable) {
       throw GameStateException(
         currentState: _state,
         action: 'useFiftyFifty',
@@ -308,7 +381,8 @@ class GameEngine {
 
     wrongOptions.shuffle(_random);
     _eliminatedOptions = wrongOptions.take(2).toSet();
-    _isFiftyFiftyAvailable = false;
+    _fiftyFiftyAvailable[_activePlayerIndex] = false;
+    _fiftyFiftyUsedOnCurrentQuestion = true;
     return visibleOptions;
   }
 
@@ -322,7 +396,7 @@ class GameEngine {
   /// already used.
   MatchAnswerRecord skipQuestion({int? remainingSeconds}) {
     _requirePlaying('skipQuestion');
-    if (!_isSkipAvailable) {
+    if (!isSkipAvailable) {
       throw GameStateException(
         currentState: _state,
         action: 'skipQuestion',
@@ -338,7 +412,7 @@ class GameEngine {
       _secondsPerQuestion,
     );
 
-    _isSkipAvailable = false;
+    _skipAvailable[_activePlayerIndex] = false;
     _currentStreak = 0;
 
     final MatchAnswerRecord record = MatchAnswerRecord(
@@ -350,6 +424,7 @@ class GameEngine {
       timeTakenSeconds: timeTaken,
       pointsEarned: ScoreCalculator.incorrectPoints,
       wasSkipped: true,
+      usedFiftyFifty: _fiftyFiftyUsedOnCurrentQuestion,
     );
     _answerRecords.add(record);
     _advanceOrFinish();
@@ -370,6 +445,7 @@ class GameEngine {
 
   void _advanceOrFinish() {
     _eliminatedOptions = <String>{};
+    _fiftyFiftyUsedOnCurrentQuestion = false;
     if (_currentIndex + 1 < _questions.length) {
       _currentIndex++;
     } else {

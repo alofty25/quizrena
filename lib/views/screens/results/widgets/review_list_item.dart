@@ -68,6 +68,27 @@ class ReviewListItem extends StatelessWidget {
                         : colors.onSurfaceVariant,
                   ),
                 ),
+                if (record.usedFiftyFifty) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xs,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.secondaryContainer,
+                      borderRadius: const BorderRadius.all(
+                        Radius.circular(AppSpacing.radiusSm),
+                      ),
+                    ),
+                    child: Text(
+                      '50/50',
+                      style: textTheme.labelSmall?.copyWith(
+                        color: colors.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ],

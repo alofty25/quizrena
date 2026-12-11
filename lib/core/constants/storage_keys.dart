@@ -14,4 +14,7 @@ class StorageKeys {
 
   /// Whether Game Setup picks the difficulty from recent rounds.
   static const String adaptiveDifficulty = 'adaptive_difficulty';
+
+  /// Persisted toggle for automatically reading questions and options aloud.
+  static const String autoReadQuestions = 'auto_read_questions';
 }

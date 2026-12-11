@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/sample_data/leaderboard_sample_data.dart';
+import 'package:quizrena/views/screens/settings/settings_screen.dart';
 import 'package:quizrena/views/widgets/accuracy_bar.dart';
 
 class ProfileTab extends StatelessWidget {
@@ -33,7 +34,7 @@ class ProfileTab extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         _buildHistory(context),
         const SizedBox(height: AppSpacing.md),
-        _buildSettingsEntry(),
+        _buildSettingsEntry(context),
       ],
     );
   }
@@ -62,7 +63,7 @@ class ProfileTab extends StatelessWidget {
               children: [
                 _buildHistory(context),
                 const SizedBox(height: AppSpacing.md),
-                _buildSettingsEntry(),
+                _buildSettingsEntry(context),
               ],
             ),
           ),
@@ -193,13 +194,20 @@ class ProfileTab extends StatelessWidget {
   }
 
   // Settings entry
-  Widget _buildSettingsEntry() {
+  Widget _buildSettingsEntry(BuildContext context) {
     return Card(
       child: ListTile(
         leading: const Icon(Icons.settings),
         title: const Text('Settings'),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () {}, // settings screen comes later
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (BuildContext context) => const SettingsScreen(),
+            ),
+          );
+        },
       ),
     );
   }

@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import 'core/game/adaptive_difficulty.dart';
 import 'core/game/difficulty_model.dart';
+import 'core/services/flutter_tts_service.dart';
+import 'core/services/tts_service.dart';
 import 'core/theme/app_theme.dart';
 import 'data/datasources/local/app_database.dart';
 import 'data/datasources/local/database_key.dart';
@@ -10,6 +12,7 @@ import 'data/datasources/local/database_lifecycle.dart';
 import 'data/datasources/remote/trivia_api.dart';
 import 'data/repositories/difficulty_repository.dart';
 import 'data/repositories/trivia_repository.dart';
+import 'viewmodels/settings_viewmodel.dart';
 import 'viewmodels/theme_viewmodel.dart';
 import 'views/screens/splash_auth/splash_screen.dart';
 
@@ -26,6 +29,9 @@ Future<void> main() async {
   final ThemeViewModel themeViewModel = ThemeViewModel();
   await themeViewModel.loadTheme();
 
+  final SettingsViewModel settingsViewModel = SettingsViewModel();
+  await settingsViewModel.loadSettings();
+
   // Created on first launch, upgraded when the schema version goes up,
   // encrypted with a key kept in the Android Keystore
   final AppDatabase database = await AppDatabase.open(
@@ -40,25 +46,30 @@ Future<void> main() async {
   runApp(
     QuizrenaApp(
       themeViewModel: themeViewModel,
+      settingsViewModel: settingsViewModel,
       database: database,
       difficultyModel: difficultyModel,
     ),
   );
 }
 
-/// Root widget: exposes [ThemeViewModel] to the tree and applies the
-/// selected [ThemeMode] to the [MaterialApp].
+/// Root widget: exposes [ThemeViewModel], [SettingsViewModel], and [TtsService]
+/// to the tree and applies the selected [ThemeMode] to the [MaterialApp].
 class QuizrenaApp extends StatelessWidget {
   const QuizrenaApp({
     super.key,
     required this.themeViewModel,
+    required this.settingsViewModel,
     required this.database,
     required this.difficultyModel,
+    this.ttsService,
   });
 
   final ThemeViewModel themeViewModel;
+  final SettingsViewModel settingsViewModel;
   final AppDatabase database;
   final DifficultyModel difficultyModel;
+  final TtsService? ttsService;
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +85,18 @@ class QuizrenaApp extends StatelessWidget {
             rule: AdaptiveDifficulty(difficultyModel),
           ),
         ),
+        Provider<TtsService>(
+          create: (_) => ttsService ?? FlutterTtsService(),
+          dispose: (_, TtsService service) {
+            if (ttsService == null) {
+              service.dispose();
+            }
+          },
+        ),
         ChangeNotifierProvider<ThemeViewModel>.value(value: themeViewModel),
+        ChangeNotifierProvider<SettingsViewModel>.value(
+          value: settingsViewModel,
+        ),
       ],
       child: Consumer<ThemeViewModel>(
         builder: (BuildContext context, ThemeViewModel viewModel, _) {

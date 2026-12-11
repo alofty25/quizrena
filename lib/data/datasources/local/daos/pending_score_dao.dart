@@ -1,4 +1,4 @@
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
 
 /// Rows of the `pending_scores` table: scores waiting to be uploaded.
 class PendingScoreDao {

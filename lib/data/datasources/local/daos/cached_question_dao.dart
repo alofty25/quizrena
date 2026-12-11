@@ -1,4 +1,4 @@
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
 
 /// Rows of the `cached_questions` table and the offline rotation.
 class CachedQuestionDao {

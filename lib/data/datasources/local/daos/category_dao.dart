@@ -1,4 +1,4 @@
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
 
 /// Rows of the `categories` table (cached Open Trivia DB list).
 class CategoryDao {

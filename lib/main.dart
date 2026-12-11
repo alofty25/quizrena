@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'core/services/flutter_tts_service.dart';
+import 'core/services/tts_service.dart';
 import 'core/theme/app_theme.dart';
 import 'data/datasources/local/app_database.dart';
 import 'data/datasources/local/database_key.dart';
 import 'data/datasources/local/database_lifecycle.dart';
+import 'viewmodels/settings_viewmodel.dart';
 import 'viewmodels/theme_viewmodel.dart';
 import 'views/screens/splash_auth/splash_screen.dart';
 
@@ -21,6 +24,9 @@ Future<void> main() async {
   final ThemeViewModel themeViewModel = ThemeViewModel();
   await themeViewModel.loadTheme();
 
+  final SettingsViewModel settingsViewModel = SettingsViewModel();
+  await settingsViewModel.loadSettings();
+
   // Created on first launch, upgraded when the schema version goes up,
   // encrypted with a key kept in the Android Keystore
   final AppDatabase database = await AppDatabase.open(
@@ -29,27 +35,48 @@ Future<void> main() async {
   // Closed in the background, reopened on resume
   DatabaseLifecycle(database).start();
 
-  runApp(QuizrenaApp(themeViewModel: themeViewModel, database: database));
+  runApp(
+    QuizrenaApp(
+      themeViewModel: themeViewModel,
+      settingsViewModel: settingsViewModel,
+      database: database,
+    ),
+  );
 }
 
-/// Root widget: exposes [ThemeViewModel] to the tree and applies the
-/// selected [ThemeMode] to the [MaterialApp].
+/// Root widget: exposes [ThemeViewModel], [SettingsViewModel], and [TtsService]
+/// to the tree and applies the selected [ThemeMode] to the [MaterialApp].
 class QuizrenaApp extends StatelessWidget {
   const QuizrenaApp({
     super.key,
     required this.themeViewModel,
+    required this.settingsViewModel,
     required this.database,
+    this.ttsService,
   });
 
   final ThemeViewModel themeViewModel;
+  final SettingsViewModel settingsViewModel;
   final AppDatabase database;
+  final TtsService? ttsService;
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
         Provider<AppDatabase>.value(value: database),
+        Provider<TtsService>(
+          create: (_) => ttsService ?? FlutterTtsService(),
+          dispose: (_, TtsService service) {
+            if (ttsService == null) {
+              service.dispose();
+            }
+          },
+        ),
         ChangeNotifierProvider<ThemeViewModel>.value(value: themeViewModel),
+        ChangeNotifierProvider<SettingsViewModel>.value(
+          value: settingsViewModel,
+        ),
       ],
       child: Consumer<ThemeViewModel>(
         builder: (BuildContext context, ThemeViewModel viewModel, _) {

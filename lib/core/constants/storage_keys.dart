@@ -7,4 +7,8 @@ class StorageKeys {
 
   /// Persisted theme mode selection (`system` | `light` | `dark`).
   static const String themeMode = 'app_theme_mode';
+
+  /// SQLCipher key of the local database (secure storage, not
+  /// SharedPreferences).
+  static const String databaseKey = 'database_key';
 }

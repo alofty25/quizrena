@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'core/theme/app_theme.dart';
 import 'data/datasources/local/app_database.dart';
+import 'data/datasources/local/database_key.dart';
 import 'viewmodels/theme_viewmodel.dart';
 import 'views/screens/splash_auth/splash_screen.dart';
 
@@ -19,8 +20,11 @@ Future<void> main() async {
   final ThemeViewModel themeViewModel = ThemeViewModel();
   await themeViewModel.loadTheme();
 
-  // Created on first launch, upgraded when the schema version goes up
-  final AppDatabase database = await AppDatabase.open();
+  // Created on first launch, upgraded when the schema version goes up,
+  // encrypted with a key kept in the Android Keystore
+  final AppDatabase database = await AppDatabase.open(
+    password: await DatabaseKey().read(),
+  );
 
   runApp(QuizrenaApp(themeViewModel: themeViewModel, database: database));
 }

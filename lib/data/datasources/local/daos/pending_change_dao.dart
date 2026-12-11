@@ -1,4 +1,4 @@
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
 
 /// Rows of the `pending_changes` table: shared packs and sent challenges
 /// waiting to be uploaded. One row per entity.

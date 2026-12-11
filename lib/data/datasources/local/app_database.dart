@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:path/path.dart';
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import 'daos/cached_question_dao.dart';
 import 'daos/category_dao.dart';
@@ -49,9 +49,12 @@ class AppDatabase {
   /// Opens the database, creating it on first launch and running any new
   /// migrations when the version goes up.
   ///
-  /// Tests pass an ffi [factory], [inMemoryDatabasePath] or a temp file as
-  /// [path], and their own [steps] to check upgrades.
+  /// On the phone the file is encrypted with SQLCipher using [password]
+  /// (see DatabaseKey). Tests pass an ffi [factory] and no password, with
+  /// [inMemoryDatabasePath] or a temp file as [path], and their own [steps]
+  /// to check upgrades.
   static Future<AppDatabase> open({
+    String? password,
     DatabaseFactory? factory,
     String? path,
     Map<int, List<String>> steps = migrations,
@@ -63,7 +66,8 @@ class AppDatabase {
 
     final Database db = await dbFactory.openDatabase(
       dbPath,
-      options: OpenDatabaseOptions(
+      options: SqlCipherOpenDatabaseOptions(
+        password: password,
         version: version,
         // SQLite ignores foreign keys unless this runs on every connection
         onConfigure: (Database db) => db.execute('PRAGMA foreign_keys = ON'),

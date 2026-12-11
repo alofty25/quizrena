@@ -245,4 +245,84 @@ void main() {
       expect(find.byType(ResultsScreen), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'QuestionScreen preserves 50/50 eliminated options and disabled lifeline buttons across rotation',
+    (WidgetTester tester) async {
+      final _FakeClock clock = _FakeClock();
+      final GameViewModel vm = GameViewModel(
+        random: Random(21),
+        clock: clock.call,
+        enableAutoTimer: false,
+      );
+      addTearDown(vm.dispose);
+
+      final List<Question> questions = <Question>[
+        _makeQuestion(1),
+        _makeQuestion(2),
+      ];
+      vm.startGame(questions: questions, secondsPerQuestion: 15);
+
+      await _pumpQuestionScreen(
+        tester,
+        viewModel: vm,
+        size: const Size(390, 844),
+      );
+
+      // Activate 50/50 in portrait.
+      await tester.tap(find.text('50/50'));
+      await tester.pump();
+      expect(vm.isFiftyFiftyAvailable, isFalse);
+      expect(vm.eliminatedOptions.length, 2);
+      final Set<String> eliminatedBefore = Set<String>.from(
+        vm.eliminatedOptions,
+      );
+
+      // Rotate to landscape -> eliminated options and disabled 50/50 button persist.
+      tester.view.physicalSize = const Size(844, 390);
+      await tester.pump();
+
+      expect(vm.eliminatedOptions, equals(eliminatedBefore));
+      final int eliminatedCount = <int>[
+        for (int i = 0; i < 4; i++)
+          if (tester
+                  .widget<AnswerOption>(find.byType(AnswerOption).at(i))
+                  .state ==
+              AnswerState.eliminated)
+            i,
+      ].length;
+      expect(eliminatedCount, 2);
+
+      final Finder fiftyFiftyButton = find.ancestor(
+        of: find.text('50/50'),
+        matching: find.bySubtype<ButtonStyleButton>(),
+      );
+      expect(
+        tester.widget<ButtonStyleButton>(fiftyFiftyButton).onPressed,
+        isNull,
+      );
+
+      // Use Skip in landscape, then rotate back to portrait -> Skip stays disabled on Q2.
+      await tester.tap(find.text('Skip'));
+      await tester.pump();
+      expect(vm.currentIndex, 1);
+      expect(vm.isSkipAvailable, isFalse);
+      expect(vm.answerRecords.first.usedFiftyFifty, isTrue);
+      expect(vm.answerRecords.first.wasSkipped, isTrue);
+
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pump();
+
+      expect(find.text('Question 2 of 2'), findsOneWidget);
+      final Finder skipButton = find.ancestor(
+        of: find.text('Skip'),
+        matching: find.bySubtype<ButtonStyleButton>(),
+      );
+      expect(tester.widget<ButtonStyleButton>(skipButton).onPressed, isNull);
+      expect(
+        tester.widget<ButtonStyleButton>(fiftyFiftyButton).onPressed,
+        isNull,
+      );
+    },
+  );
 }

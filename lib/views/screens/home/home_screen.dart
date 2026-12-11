@@ -6,6 +6,7 @@ import 'package:quizrena/data/models/game_mode.dart';
 import 'package:quizrena/viewmodels/theme_viewmodel.dart';
 import 'package:quizrena/views/screens/leaderboard_profile/leaderboard_profile_screen.dart';
 import 'package:quizrena/views/screens/question_packs/question_packs_screen.dart';
+import 'package:quizrena/views/screens/settings/settings_screen.dart';
 import 'package:quizrena/views/widgets/daily_challenge_card.dart';
 import 'package:quizrena/views/widgets/game_mode_card.dart';
 import 'package:quizrena/views/widgets/streak_indicator.dart';
@@ -26,7 +27,14 @@ class HomeScreen extends StatelessWidget {
             tooltip: 'Toggle theme',
           ),
           IconButton(
-            onPressed: () {}, // settings screen comes later
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (BuildContext context) => const SettingsScreen(),
+                ),
+              );
+            },
             icon: const Icon(Icons.settings),
             tooltip: 'Settings',
           ),

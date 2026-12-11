@@ -1,3 +1,7 @@
+import 'dart:math';
+
+import 'difficulty_model.dart';
+
 /// One finished round, as used by [AdaptiveDifficulty].
 class RoundResult {
   const RoundResult({
@@ -22,30 +26,22 @@ class DifficultyDecision {
   final String reason;
 }
 
-/// Picks the next difficulty from the player's recent rounds.
+/// Picks the next difficulty from the player's recent rounds with the
+/// XGBoost [model].
 ///
-/// Rule: look at the last [window] rounds played at the current difficulty.
-/// Each answer is worth 75% accuracy and 25% speed. A score of [raiseAt] or
-/// more moves one level up, [lowerAt] or less one level down, anything in
-/// between stays. At least [minRounds] rounds at a level are needed before
-/// it changes, so one lucky or bad round does not flip it.
+/// The model sees the last [window] rounds played at the current difficulty:
+/// their accuracy, average answer time, the level and how many rounds there
+/// are. It only runs after [minRounds] rounds at a level, so one lucky or bad
+/// round does not flip it, and rounds from an older level do not count.
 class AdaptiveDifficulty {
-  const AdaptiveDifficulty({
-    this.window = 3,
-    this.minRounds = 2,
-    this.secondsPerQuestion = 15,
-    this.raiseAt = 0.7,
-    this.lowerAt = 0.45,
-  });
+  const AdaptiveDifficulty(this.model, {this.window = 3, this.minRounds = 2});
 
   static const List<String> levels = ['easy', 'medium', 'hard'];
   static const String start = 'medium';
 
+  final DifficultyModel model;
   final int window;
   final int minRounds;
-  final int secondsPerQuestion;
-  final double raiseAt;
-  final double lowerAt;
 
   /// [recent] is newest first.
   DifficultyDecision next(List<RoundResult> recent) {
@@ -75,36 +71,42 @@ class AdaptiveDifficulty {
 
     final int total = run.fold(0, (sum, r) => sum + r.total);
     final int correct = run.fold(0, (sum, r) => sum + r.correct);
-    final double timeMs =
-        run.fold(0.0, (sum, r) => sum + r.averageTimeMs * r.total) / total;
-
     final double accuracy = correct / total;
-    final double speed = (1 - timeMs / (secondsPerQuestion * 1000)).clamp(
-      0.0,
-      1.0,
-    );
-    final double score = 0.75 * accuracy + 0.25 * speed;
+    final double seconds =
+        run.fold(0.0, (sum, r) => sum + r.averageTimeMs * r.total) /
+        total /
+        1000;
 
+    final List<double> probabilities = model.probabilities([
+      accuracy,
+      seconds,
+      levels.indexOf(current).toDouble(),
+      run.length.toDouble(),
+    ]);
+    // Most likely level, at most one step from the current one
     final int index = levels.indexOf(current);
-    String next = current;
-    if (score >= raiseAt && index < levels.length - 1) {
-      next = levels[index + 1];
-    } else if (score <= lowerAt && index > 0) {
-      next = levels[index - 1];
+    int best = index;
+    for (int i = max(0, index - 1); i <= min(2, index + 1); i++) {
+      if (probabilities[i] > probabilities[best]) best = i;
     }
+    final String next = levels[best];
+    final int sure = (probabilities[best] * 100).round();
 
     final String summary =
         '${(accuracy * 100).round()}% correct, '
-        '${(timeMs / 1000).toStringAsFixed(1)}s per answer '
+        '${seconds.toStringAsFixed(1)}s per answer '
         'in your last ${run.length} ${label(current)} rounds';
     if (next == current) {
       return DifficultyDecision(
         current,
-        'Staying at ${label(current)}: $summary',
+        'Staying at ${label(current)} ($sure% sure): $summary',
       );
     }
-    final String move = levels.indexOf(next) > index ? 'Up' : 'Down';
-    return DifficultyDecision(next, '$move to ${label(next)}: $summary');
+    final String move = best > index ? 'Up' : 'Down';
+    return DifficultyDecision(
+      next,
+      '$move to ${label(next)} ($sure% sure): $summary',
+    );
   }
 
   static String label(String difficulty) =>

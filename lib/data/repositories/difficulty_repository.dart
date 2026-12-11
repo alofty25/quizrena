@@ -1,12 +1,10 @@
 import '../../core/game/adaptive_difficulty.dart';
 import '../datasources/local/app_database.dart';
 
-/// Suggests the next difficulty from the rounds saved on the device.
+/// Suggests the next difficulty from the rounds saved on the device, with
+/// the XGBoost model in [AdaptiveDifficulty].
 class DifficultyRepository {
-  DifficultyRepository({
-    required this._database,
-    this._rule = const AdaptiveDifficulty(),
-  });
+  DifficultyRepository({required this._database, required this._rule});
 
   final AppDatabase _database;
   final AdaptiveDifficulty _rule;

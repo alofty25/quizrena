@@ -16,6 +16,8 @@ class QuestionHeader extends StatelessWidget {
     required this.score,
     required this.remainingSeconds,
     required this.totalSeconds,
+    this.progress,
+    this.isPaused = false,
     this.onClose,
   });
 
@@ -28,6 +30,13 @@ class QuestionHeader extends StatelessWidget {
   final int score;
   final int remainingSeconds;
   final int totalSeconds;
+
+  /// Optional normalized countdown progress in `[0.0, 1.0]` for smooth bar
+  /// updates; falls back to `remainingSeconds / totalSeconds` when omitted.
+  final double? progress;
+
+  /// Whether the active countdown is paused (e.g., while app is inactive).
+  final bool isPaused;
   final VoidCallback? onClose;
 
   @override
@@ -38,7 +47,9 @@ class QuestionHeader extends StatelessWidget {
         .extension<QuizSemanticColors>()!;
 
     final bool isLow = remainingSeconds <= lowTimeThreshold;
-    final double progress = totalSeconds > 0
+    final double barProgress = progress != null
+        ? progress!.clamp(0.0, 1.0).toDouble()
+        : totalSeconds > 0
         ? (remainingSeconds / totalSeconds).clamp(0.0, 1.0).toDouble()
         : 0.0;
 
@@ -62,7 +73,11 @@ class QuestionHeader extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
-            _TimerPill(remainingSeconds: remainingSeconds, isLow: isLow),
+            _TimerPill(
+              remainingSeconds: remainingSeconds,
+              isLow: isLow,
+              isPaused: isPaused,
+            ),
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -86,7 +101,7 @@ class QuestionHeader extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         LinearProgressIndicator(
-          value: progress,
+          value: barProgress,
           minHeight: AppSpacing.sm,
           borderRadius: const BorderRadius.all(
             Radius.circular(AppSpacing.radiusFull),
@@ -99,10 +114,15 @@ class QuestionHeader extends StatelessWidget {
 }
 
 class _TimerPill extends StatelessWidget {
-  const _TimerPill({required this.remainingSeconds, required this.isLow});
+  const _TimerPill({
+    required this.remainingSeconds,
+    required this.isLow,
+    required this.isPaused,
+  });
 
   final int remainingSeconds;
   final bool isLow;
+  final bool isPaused;
 
   String get _formatted {
     final int minutes = remainingSeconds ~/ 60;
@@ -119,7 +139,9 @@ class _TimerPill extends StatelessWidget {
     final Color color = isLow ? semantic.timerWarning : scheme.onSurface;
 
     return Semantics(
-      label: '$remainingSeconds seconds left',
+      label: isPaused
+          ? 'Paused, $remainingSeconds seconds left'
+          : '$remainingSeconds seconds left',
       excludeSemantics: true,
       child: Container(
         padding: AppSpacing.badgePadding,
@@ -132,7 +154,10 @@ class _TimerPill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(Icons.timer_outlined, color: color),
+            Icon(
+              isPaused ? Icons.pause_rounded : Icons.timer_outlined,
+              color: color,
+            ),
             const SizedBox(width: AppSpacing.xs),
             Text(
               _formatted,

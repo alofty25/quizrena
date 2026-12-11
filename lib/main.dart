@@ -51,9 +51,7 @@ class QuizrenaApp extends StatelessWidget {
       providers: [
         Provider<AppDatabase>.value(value: database),
         ChangeNotifierProvider<ThemeViewModel>.value(value: themeViewModel),
-        ChangeNotifierProvider<GameViewModel>(
-          create: (_) => GameViewModel(enableAutoTimer: false),
-        ),
+        ChangeNotifierProvider<GameViewModel>(create: (_) => GameViewModel()),
       ],
       child: Consumer<ThemeViewModel>(
         builder: (BuildContext context, ThemeViewModel viewModel, _) {

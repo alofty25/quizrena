@@ -11,6 +11,9 @@ import 'package:quizrena/features/game_setup/views/widgets/difficulty_selector.d
 import 'package:quizrena/features/game_setup/views/widgets/player_names_section.dart';
 import 'package:quizrena/features/game_setup/views/widgets/question_count_selector.dart';
 import 'package:quizrena/features/game_setup/views/widgets/setup_section.dart';
+import 'package:quizrena/routes/app_router.dart';
+import 'package:quizrena/routes/app_routes.dart';
+import 'package:quizrena/routes/route_guards.dart';
 import 'package:quizrena/viewmodels/game_viewmodel.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
 
@@ -60,11 +63,15 @@ class _GameSetupViewState extends State<_GameSetupView> {
         ? config.playerNames.first
         : 'Player 1';
 
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            QuestionScreen(playerName: playerName, initialQuestions: questions),
+    RouteGuards.navigateGuarded(
+      context,
+      AppRoutes.question,
+      arguments: QuestionRouteArgs(
+        playerName: playerName,
+        initialQuestions: questions,
       ),
+      fallbackBuilder: (_) =>
+          QuestionScreen(playerName: playerName, initialQuestions: questions),
     );
   }
 
@@ -121,8 +128,19 @@ class _GameSetupViewState extends State<_GameSetupView> {
       label: const Text('Start'),
     );
 
+    final bool canPop = Navigator.of(context).canPop();
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Game Setup')),
+      appBar: AppBar(
+        title: const Text('Game Setup'),
+        leading: canPop
+            ? null
+            : IconButton(
+                tooltip: 'Back to Home',
+                icon: const Icon(Icons.home_outlined),
+                onPressed: () => AppRouter.goHome(context),
+              ),
+      ),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {

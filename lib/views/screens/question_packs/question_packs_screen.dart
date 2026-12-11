@@ -6,6 +6,9 @@ import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/question_model.dart';
 import 'package:quizrena/data/models/question_pack.dart';
 import 'package:quizrena/data/sample_data/sample_questions.dart';
+import 'package:quizrena/routes/app_router.dart';
+import 'package:quizrena/routes/app_routes.dart';
+import 'package:quizrena/routes/route_guards.dart';
 import 'package:quizrena/viewmodels/game_viewmodel.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
 import 'package:quizrena/views/screens/question_packs/pack_draft.dart';
@@ -86,10 +89,11 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
       gameViewModel.startGame(questions: questions);
     }
 
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => QuestionScreen(initialQuestions: questions),
-      ),
+    RouteGuards.navigateGuarded(
+      context,
+      AppRoutes.question,
+      arguments: QuestionRouteArgs(initialQuestions: questions),
+      fallbackBuilder: (_) => QuestionScreen(initialQuestions: questions),
     );
   }
 
@@ -153,7 +157,13 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
                   icon: const Icon(Icons.arrow_back),
                   tooltip: 'Back to packs',
                 )
-              : null,
+              : Navigator.of(context).canPop()
+              ? null
+              : IconButton(
+                  onPressed: () => AppRouter.goHome(context),
+                  icon: const Icon(Icons.home_outlined),
+                  tooltip: 'Back to Home',
+                ),
         ),
         body: SafeArea(child: wide ? _buildWideLayout() : _buildPhoneLayout()),
         floatingActionButtonLocation: wide

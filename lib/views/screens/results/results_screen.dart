@@ -4,7 +4,11 @@ import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/match_answer_record.dart';
 import 'package:quizrena/data/models/question_model.dart';
+import 'package:quizrena/routes/app_router.dart';
+import 'package:quizrena/routes/app_routes.dart';
+import 'package:quizrena/routes/route_guards.dart';
 import 'package:quizrena/viewmodels/game_viewmodel.dart';
+import 'package:quizrena/views/screens/leaderboard_profile/leaderboard_profile_screen.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
 import 'package:quizrena/views/screens/results/widgets/fireworks_overlay.dart';
 import 'package:quizrena/views/screens/results/widgets/player_ranking_list.dart';
@@ -58,7 +62,16 @@ class _ResultsScreenState extends State<ResultsScreen> {
     return Stack(
       children: [
         Scaffold(
-          appBar: AppBar(title: const Text('Results')),
+          appBar: AppBar(
+            title: const Text('Results'),
+            leading: Navigator.of(context).canPop()
+                ? null
+                : IconButton(
+                    tooltip: 'Back to Home',
+                    icon: const Icon(Icons.home_outlined),
+                    onPressed: () => AppRouter.goHome(context),
+                  ),
+          ),
           body: SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -224,12 +237,33 @@ class _ResultsScreenState extends State<ResultsScreen> {
       );
     }
 
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => QuestionScreen(
-          playerName: widget.playerName,
-          initialQuestions: questions,
-        ),
+    RouteGuards.navigateGuarded(
+      context,
+      AppRoutes.question,
+      replace: true,
+      arguments: QuestionRouteArgs(
+        playerName: widget.playerName,
+        initialQuestions: questions,
+      ),
+      fallbackBuilder: (_) => QuestionScreen(
+        playerName: widget.playerName,
+        initialQuestions: questions,
+      ),
+    );
+  }
+
+  void _sendChallenge(BuildContext context) {
+    RouteGuards.navigateGuarded(
+      context,
+      AppRoutes.challenge,
+      arguments: ChallengeRouteArgs(
+        score: widget.score,
+        questionCount: widget.records.length,
+      ),
+      featureName: 'Challenges',
+      fallbackBuilder: (_) => LeaderboardProfileScreen(
+        initialTab: LeaderboardProfileScreen.challengesTabIndex,
+        challengeBanner: 'Challenge ready! Beat ${widget.score} pts',
       ),
     );
   }
@@ -237,8 +271,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
   Widget _buildActions(BuildContext context) {
     return ResultsActions(
       onPlayAgain: () => _playAgain(context),
-      onHome: () => Navigator.of(context).popUntil((route) => route.isFirst),
-      onSendChallenge: () {}, // challenge links come in a later sprint
+      onHome: () => AppRouter.goHome(context),
+      onSendChallenge: () => _sendChallenge(context),
     );
   }
 }

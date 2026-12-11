@@ -6,6 +6,8 @@ import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/match_answer_record.dart';
 import 'package:quizrena/data/models/question_model.dart';
 import 'package:quizrena/data/sample_data/sample_questions.dart';
+import 'package:quizrena/routes/app_router.dart';
+import 'package:quizrena/routes/app_routes.dart';
 import 'package:quizrena/viewmodels/game_viewmodel.dart';
 import 'package:quizrena/views/screens/question/widgets/answer_option.dart';
 import 'package:quizrena/views/screens/question/widgets/answer_options_layout.dart';
@@ -63,6 +65,7 @@ class _QuestionScreenState extends State<QuestionScreen> {
   late final GameViewModel _viewModel;
   int _lastObservedRecordCount = 0;
   bool _navigatedToResults = false;
+  bool _showingLeaveDialog = false;
 
   @override
   void initState() {
@@ -199,9 +202,64 @@ class _QuestionScreenState extends State<QuestionScreen> {
 
   void _onClose() {
     if (_viewModel.state == GameState.playing) {
-      _viewModel.reset();
+      _confirmLeaveGame();
+      return;
     }
-    Navigator.of(context).maybePop();
+    _exitScreen();
+  }
+
+  Future<void> _confirmLeaveGame() async {
+    if (_showingLeaveDialog || !mounted) return;
+    if (_viewModel.state != GameState.playing) {
+      _exitScreen();
+      return;
+    }
+
+    _showingLeaveDialog = true;
+    final bool wasRunning = !_viewModel.isPaused;
+    if (wasRunning) {
+      _viewModel.pauseTimer();
+    }
+
+    final bool? leave = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          icon: const Icon(Icons.exit_to_app_rounded),
+          title: const Text('Leave game?'),
+          content: const Text('Your current match progress will be lost.'),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Keep playing'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Leave'),
+            ),
+          ],
+        );
+      },
+    );
+
+    _showingLeaveDialog = false;
+    if (!mounted) return;
+
+    if (leave == true) {
+      _viewModel.reset();
+      _exitScreen();
+    } else if (wasRunning && _viewModel.state == GameState.playing) {
+      _viewModel.resumeTimer();
+    }
+  }
+
+  void _exitScreen() {
+    final NavigatorState navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else {
+      AppRouter.goHome(context);
+    }
   }
 
   void _openResults() {
@@ -212,6 +270,23 @@ class _QuestionScreenState extends State<QuestionScreen> {
     );
     final int score = _viewModel.score;
     final int totalTime = _viewModel.totalTimeTaken;
+
+    final bool hasNamedRoutes =
+        context.findAncestorWidgetOfExactType<MaterialApp>()?.onGenerateRoute !=
+        null;
+
+    if (hasNamedRoutes) {
+      Navigator.of(context).pushReplacementNamed<void, void>(
+        AppRoutes.results,
+        arguments: ResultsRouteArgs(
+          records: records,
+          score: score,
+          totalTimeSeconds: totalTime,
+          playerName: widget.playerName,
+        ),
+      );
+      return;
+    }
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
@@ -258,102 +333,117 @@ class _QuestionScreenState extends State<QuestionScreen> {
               activeQuestion.incorrectAnswers.length >= 2;
           final bool canSkip = !isFinished && _viewModel.isSkipAvailable;
 
-          return Scaffold(
-            body: SafeArea(
-              child: LayoutBuilder(
-                builder: (BuildContext context, BoxConstraints constraints) {
-                  return Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: _maxContentWidth,
-                      ),
-                      child: Column(
-                        children: <Widget>[
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.md,
-                              AppSpacing.sm,
-                              AppSpacing.md,
-                              0,
-                            ),
-                            child: QuestionHeader(
-                              playerName: widget.playerName,
-                              questionNumber: questionNumber,
-                              totalQuestions: totalQuestions,
-                              score: _viewModel.score,
-                              remainingSeconds: _viewModel.remainingSeconds,
-                              totalSeconds: _viewModel.secondsPerQuestion,
-                              progress: _viewModel.remainingProgress,
-                              isPaused: _viewModel.isPaused,
-                              onClose: _onClose,
-                            ),
-                          ),
-                          // Only this area scrolls, so the header and lifelines
-                          // stay visible and long text can never overflow.
-                          Expanded(
-                            child: SingleChildScrollView(
-                              padding: AppSpacing.pagePadding,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: <Widget>[
-                                  QuestionCard(text: activeQuestion.question),
-                                  const SizedBox(height: AppSpacing.md),
-                                  AnswerOptionsLayout(
-                                    twoColumns: QuestionScreen.useTwoColumns(
-                                      constraints,
-                                    ),
-                                    children: <Widget>[
-                                      for (int i = 0; i < options.length; i++)
-                                        AnswerOption(
-                                          label: String.fromCharCode(
-                                            firstLabel + i,
-                                          ),
-                                          text: options[i],
-                                          state: _stateFor(options[i]),
-                                          onTap: isFinished
-                                              ? null
-                                              : () => _onOptionTap(options[i]),
-                                        ),
-                                    ],
-                                  ),
-                                  AnimatedSize(
-                                    duration: const Duration(milliseconds: 300),
-                                    curve: Curves.easeOutCubic,
-                                    child:
-                                        !isFinished &&
-                                            _viewModel.selectedOption != null
-                                        ? Padding(
-                                            padding: const EdgeInsets.only(
-                                              top: AppSpacing.lg,
-                                            ),
-                                            child: FilledButton.icon(
-                                              onPressed: _submitSelectedAnswer,
-                                              icon: const Icon(
-                                                Icons.check_rounded,
-                                              ),
-                                              label: const Text(
-                                                'Submit answer',
-                                              ),
-                                            ),
-                                          )
-                                        : const SizedBox(
-                                            width: double.infinity,
-                                          ),
-                                  ),
-                                ],
+          return PopScope(
+            canPop: isFinished,
+            onPopInvokedWithResult: (bool didPop, _) {
+              if (!didPop) {
+                _confirmLeaveGame();
+              }
+            },
+            child: Scaffold(
+              body: SafeArea(
+                child: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    return Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: _maxContentWidth,
+                        ),
+                        child: Column(
+                          children: <Widget>[
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                AppSpacing.md,
+                                AppSpacing.sm,
+                                AppSpacing.md,
+                                0,
+                              ),
+                              child: QuestionHeader(
+                                playerName: widget.playerName,
+                                questionNumber: questionNumber,
+                                totalQuestions: totalQuestions,
+                                score: _viewModel.score,
+                                remainingSeconds: _viewModel.remainingSeconds,
+                                totalSeconds: _viewModel.secondsPerQuestion,
+                                progress: _viewModel.remainingProgress,
+                                isPaused: _viewModel.isPaused,
+                                onClose: _onClose,
                               ),
                             ),
-                          ),
-                          LifelineBar(
-                            onFiftyFifty: canFiftyFifty ? _useFiftyFifty : null,
-                            onSkip: canSkip ? _useSkip : null,
-                            onMic: () {}, // voice answers are wired in a later task
-                          ),
-                        ],
+                            // Only this area scrolls, so the header and lifelines
+                            // stay visible and long text can never overflow.
+                            Expanded(
+                              child: SingleChildScrollView(
+                                padding: AppSpacing.pagePadding,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: <Widget>[
+                                    QuestionCard(text: activeQuestion.question),
+                                    const SizedBox(height: AppSpacing.md),
+                                    AnswerOptionsLayout(
+                                      twoColumns: QuestionScreen.useTwoColumns(
+                                        constraints,
+                                      ),
+                                      children: <Widget>[
+                                        for (int i = 0; i < options.length; i++)
+                                          AnswerOption(
+                                            label: String.fromCharCode(
+                                              firstLabel + i,
+                                            ),
+                                            text: options[i],
+                                            state: _stateFor(options[i]),
+                                            onTap: isFinished
+                                                ? null
+                                                : () =>
+                                                      _onOptionTap(options[i]),
+                                          ),
+                                      ],
+                                    ),
+                                    AnimatedSize(
+                                      duration: const Duration(
+                                        milliseconds: 300,
+                                      ),
+                                      curve: Curves.easeOutCubic,
+                                      child:
+                                          !isFinished &&
+                                              _viewModel.selectedOption != null
+                                          ? Padding(
+                                              padding: const EdgeInsets.only(
+                                                top: AppSpacing.lg,
+                                              ),
+                                              child: FilledButton.icon(
+                                                onPressed:
+                                                    _submitSelectedAnswer,
+                                                icon: const Icon(
+                                                  Icons.check_rounded,
+                                                ),
+                                                label: const Text(
+                                                  'Submit answer',
+                                                ),
+                                              ),
+                                            )
+                                          : const SizedBox(
+                                              width: double.infinity,
+                                            ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            LifelineBar(
+                              onFiftyFifty: canFiftyFifty
+                                  ? _useFiftyFifty
+                                  : null,
+                              onSkip: canSkip ? _useSkip : null,
+                              onMic: () {}, // voice answers are wired in a later task
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
           );

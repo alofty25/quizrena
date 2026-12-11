@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:path/path.dart';
@@ -69,6 +70,9 @@ class AppDatabase {
     final String dbPath =
         path ?? join(await dbFactory.getDatabasesPath(), fileName);
     final int version = steps.keys.reduce(max);
+    if (password != null) {
+      await _encryptIfPlain(dbFactory, dbPath, password);
+    }
 
     Future<Database> openFile() => dbFactory.openDatabase(
       dbPath,
@@ -84,6 +88,58 @@ class AppDatabase {
     );
 
     return AppDatabase._(await openFile(), openFile);
+  }
+
+  /// Phones that ran a build from before encryption have a plain SQLite
+  /// file, which SQLCipher cannot open with a key. Copies it into an
+  /// encrypted file, keeping the rows and the schema version, then puts the
+  /// encrypted file in its place.
+  static Future<void> _encryptIfPlain(
+    DatabaseFactory dbFactory,
+    String path,
+    String password,
+  ) async {
+    if (!await isPlainSqlite(File(path))) {
+      return;
+    }
+    final String encryptedPath = '$path-encrypted';
+    // Left over if the app was killed in the middle of an earlier attempt
+    await dbFactory.deleteDatabase(encryptedPath);
+
+    final Database plain = await dbFactory.openDatabase(
+      path,
+      options: SqlCipherOpenDatabaseOptions(singleInstance: false),
+    );
+    try {
+      final int version = await plain.getVersion();
+      await plain.execute('ATTACH DATABASE ? AS encrypted KEY ?', <Object?>[
+        encryptedPath,
+        password,
+      ]);
+      await plain.rawQuery("SELECT sqlcipher_export('encrypted')");
+      await plain.execute('PRAGMA encrypted.user_version = $version');
+      await plain.execute('DETACH DATABASE encrypted');
+    } finally {
+      await plain.close();
+    }
+
+    await dbFactory.deleteDatabase(path);
+    await File(encryptedPath).rename(path);
+  }
+
+  /// True for an unencrypted SQLite file: it starts with this header.
+  /// An encrypted file starts with random bytes.
+  static Future<bool> isPlainSqlite(File file) async {
+    if (!await file.exists()) {
+      return false;
+    }
+    final RandomAccessFile reader = await file.open();
+    try {
+      final List<int> header = await reader.read(16);
+      return String.fromCharCodes(header) == 'SQLite format 3\u0000';
+    } finally {
+      await reader.close();
+    }
   }
 
   static Future<void> _migrate(

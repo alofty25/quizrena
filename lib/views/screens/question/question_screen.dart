@@ -13,6 +13,7 @@ import 'package:quizrena/views/screens/question/widgets/lifeline_bar.dart';
 import 'package:quizrena/views/screens/question/widgets/question_card.dart';
 import 'package:quizrena/views/screens/question/widgets/question_header.dart';
 import 'package:quizrena/views/screens/results/results_screen.dart';
+import 'package:quizrena/views/widgets/game_lifecycle_observer.dart';
 
 const String _sampleQuestion =
     'Which planet in the solar system has the most confirmed moons?';
@@ -24,8 +25,9 @@ const List<String> _sampleOptions = <String>[
 ];
 
 /// Question screen (screen 4): displays the active question from
-/// [GameViewModel], handles option selection/submission, lifelines, live
-/// scoring, and transitions to [ResultsScreen] when the match finishes.
+/// [GameViewModel], wires the rotation-safe countdown timer and app-lifecycle
+/// pause/resume observer, handles option selection/submission and lifelines,
+/// and transitions to [ResultsScreen] when the match finishes.
 class QuestionScreen extends StatefulWidget {
   const QuestionScreen({
     super.key,
@@ -59,6 +61,7 @@ class _QuestionScreenState extends State<QuestionScreen> {
 
   GameViewModel? _ownedViewModel;
   late final GameViewModel _viewModel;
+  int _lastObservedRecordCount = 0;
   bool _navigatedToResults = false;
 
   @override
@@ -86,6 +89,9 @@ class _QuestionScreenState extends State<QuestionScreen> {
         });
       }
     }
+
+    _lastObservedRecordCount = _viewModel.answerRecords.length;
+    _viewModel.addListener(_onViewModelChanged);
   }
 
   void _startFallbackGame() {
@@ -107,8 +113,46 @@ class _QuestionScreenState extends State<QuestionScreen> {
 
   @override
   void dispose() {
+    _viewModel.removeListener(_onViewModelChanged);
     _ownedViewModel?.dispose();
     super.dispose();
+  }
+
+  void _onViewModelChanged() {
+    if (!mounted) return;
+
+    final int recordCount = _viewModel.answerRecords.length;
+    if (_viewModel.state == GameState.finished) {
+      _lastObservedRecordCount = recordCount;
+      _openResults();
+      return;
+    }
+
+    if (recordCount < _lastObservedRecordCount) {
+      _lastObservedRecordCount = recordCount;
+      return;
+    }
+
+    if (recordCount > _lastObservedRecordCount) {
+      _lastObservedRecordCount = recordCount;
+      final MatchAnswerRecord last = _viewModel.answerRecords.last;
+      final String message = last.wasTimedOut
+          ? "Time's up! Correct answer: ${last.question.correctAnswer}"
+          : last.wasSkipped
+          ? 'Question skipped'
+          : last.isCorrect
+          ? 'Correct! +${last.pointsEarned} pts'
+          : 'Wrong — Correct answer: ${last.question.correctAnswer}';
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(message),
+            duration: const Duration(milliseconds: 1200),
+          ),
+        );
+    }
   }
 
   AnswerState _stateFor(String option) {
@@ -136,7 +180,6 @@ class _QuestionScreenState extends State<QuestionScreen> {
       return;
     }
     _viewModel.submitSelectedAnswer();
-    _handlePostQuestion();
   }
 
   void _useFiftyFifty() {
@@ -152,31 +195,13 @@ class _QuestionScreenState extends State<QuestionScreen> {
       return;
     }
     _viewModel.skipQuestion();
-    _handlePostQuestion();
   }
 
-  void _handlePostQuestion() {
-    if (_viewModel.state == GameState.finished) {
-      _openResults();
-      return;
+  void _onClose() {
+    if (_viewModel.state == GameState.playing) {
+      _viewModel.reset();
     }
-
-    if (_viewModel.answerRecords.isEmpty) return;
-    final MatchAnswerRecord last = _viewModel.answerRecords.last;
-    final String message = last.wasSkipped
-        ? 'Question skipped'
-        : last.isCorrect
-        ? 'Correct! +${last.pointsEarned} pts'
-        : 'Wrong — Correct answer: ${last.question.correctAnswer}';
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          duration: const Duration(milliseconds: 1200),
-        ),
-      );
+    Navigator.of(context).maybePop();
   }
 
   void _openResults() {
@@ -204,128 +229,136 @@ class _QuestionScreenState extends State<QuestionScreen> {
   Widget build(BuildContext context) {
     final int firstLabel = 'A'.codeUnitAt(0);
 
-    return ListenableBuilder(
-      listenable: _viewModel,
-      builder: (BuildContext context, _) {
-        final bool isFinished = _viewModel.state == GameState.finished;
-        final Question? activeQuestion =
-            _viewModel.currentQuestion ??
-            (_viewModel.answerRecords.isNotEmpty
-                ? _viewModel.answerRecords.last.question
-                : null);
+    return GameLifecycleObserver(
+      viewModel: _viewModel,
+      child: ListenableBuilder(
+        listenable: _viewModel,
+        builder: (BuildContext context, _) {
+          final bool isFinished = _viewModel.state == GameState.finished;
+          final Question? activeQuestion =
+              _viewModel.currentQuestion ??
+              (_viewModel.answerRecords.isNotEmpty
+                  ? _viewModel.answerRecords.last.question
+                  : null);
 
-        if (activeQuestion == null) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
+          if (activeQuestion == null) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
 
-        final List<String> options = activeQuestion.options;
-        final int totalQuestions = _viewModel.questions.length;
-        final int questionNumber = isFinished
-            ? totalQuestions
-            : _viewModel.currentIndex + 1;
-        final bool canFiftyFifty =
-            !isFinished &&
-            _viewModel.isFiftyFiftyAvailable &&
-            activeQuestion.incorrectAnswers.length >= 2;
-        final bool canSkip = !isFinished && _viewModel.isSkipAvailable;
+          final List<String> options = activeQuestion.options;
+          final int totalQuestions = _viewModel.questions.length;
+          final int questionNumber = isFinished
+              ? totalQuestions
+              : _viewModel.currentIndex + 1;
+          final bool canFiftyFifty =
+              !isFinished &&
+              _viewModel.isFiftyFiftyAvailable &&
+              activeQuestion.incorrectAnswers.length >= 2;
+          final bool canSkip = !isFinished && _viewModel.isSkipAvailable;
 
-        return Scaffold(
-          body: SafeArea(
-            child: LayoutBuilder(
-              builder: (BuildContext context, BoxConstraints constraints) {
-                return Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: _maxContentWidth,
-                    ),
-                    child: Column(
-                      children: <Widget>[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.md,
-                            AppSpacing.sm,
-                            AppSpacing.md,
-                            0,
-                          ),
-                          child: QuestionHeader(
-                            playerName: widget.playerName,
-                            questionNumber: questionNumber,
-                            totalQuestions: totalQuestions,
-                            score: _viewModel.score,
-                            remainingSeconds: _viewModel.remainingSeconds,
-                            totalSeconds: _viewModel.secondsPerQuestion,
-                            onClose: () => Navigator.of(context).maybePop(),
-                          ),
-                        ),
-                        // Only this area scrolls, so the header and lifelines
-                        // stay visible and long text can never overflow.
-                        Expanded(
-                          child: SingleChildScrollView(
-                            padding: AppSpacing.pagePadding,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: <Widget>[
-                                QuestionCard(text: activeQuestion.question),
-                                const SizedBox(height: AppSpacing.md),
-                                AnswerOptionsLayout(
-                                  twoColumns: QuestionScreen.useTwoColumns(
-                                    constraints,
-                                  ),
-                                  children: <Widget>[
-                                    for (int i = 0; i < options.length; i++)
-                                      AnswerOption(
-                                        label: String.fromCharCode(
-                                          firstLabel + i,
-                                        ),
-                                        text: options[i],
-                                        state: _stateFor(options[i]),
-                                        onTap: isFinished
-                                            ? null
-                                            : () => _onOptionTap(options[i]),
-                                      ),
-                                  ],
-                                ),
-                                AnimatedSize(
-                                  duration: const Duration(milliseconds: 300),
-                                  curve: Curves.easeOutCubic,
-                                  child:
-                                      !isFinished &&
-                                          _viewModel.selectedOption != null
-                                      ? Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: AppSpacing.lg,
-                                          ),
-                                          child: FilledButton.icon(
-                                            onPressed: _submitSelectedAnswer,
-                                            icon: const Icon(
-                                              Icons.check_rounded,
-                                            ),
-                                            label: const Text('Submit answer'),
-                                          ),
-                                        )
-                                      : const SizedBox(width: double.infinity),
-                                ),
-                              ],
+          return Scaffold(
+            body: SafeArea(
+              child: LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints constraints) {
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: _maxContentWidth,
+                      ),
+                      child: Column(
+                        children: <Widget>[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.md,
+                              AppSpacing.sm,
+                              AppSpacing.md,
+                              0,
+                            ),
+                            child: QuestionHeader(
+                              playerName: widget.playerName,
+                              questionNumber: questionNumber,
+                              totalQuestions: totalQuestions,
+                              score: _viewModel.score,
+                              remainingSeconds: _viewModel.remainingSeconds,
+                              totalSeconds: _viewModel.secondsPerQuestion,
+                              progress: _viewModel.remainingProgress,
+                              isPaused: _viewModel.isPaused,
+                              onClose: _onClose,
                             ),
                           ),
-                        ),
-                        LifelineBar(
-                          onFiftyFifty: canFiftyFifty ? _useFiftyFifty : null,
-                          onSkip: canSkip ? _useSkip : null,
-                          onMic:
-                              () {}, // voice answers are wired in a later task
-                        ),
-                      ],
+                          // Only this area scrolls, so the header and lifelines
+                          // stay visible and long text can never overflow.
+                          Expanded(
+                            child: SingleChildScrollView(
+                              padding: AppSpacing.pagePadding,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  QuestionCard(text: activeQuestion.question),
+                                  const SizedBox(height: AppSpacing.md),
+                                  AnswerOptionsLayout(
+                                    twoColumns: QuestionScreen.useTwoColumns(
+                                      constraints,
+                                    ),
+                                    children: <Widget>[
+                                      for (int i = 0; i < options.length; i++)
+                                        AnswerOption(
+                                          label: String.fromCharCode(
+                                            firstLabel + i,
+                                          ),
+                                          text: options[i],
+                                          state: _stateFor(options[i]),
+                                          onTap: isFinished
+                                              ? null
+                                              : () => _onOptionTap(options[i]),
+                                        ),
+                                    ],
+                                  ),
+                                  AnimatedSize(
+                                    duration: const Duration(milliseconds: 300),
+                                    curve: Curves.easeOutCubic,
+                                    child:
+                                        !isFinished &&
+                                            _viewModel.selectedOption != null
+                                        ? Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: AppSpacing.lg,
+                                            ),
+                                            child: FilledButton.icon(
+                                              onPressed: _submitSelectedAnswer,
+                                              icon: const Icon(
+                                                Icons.check_rounded,
+                                              ),
+                                              label: const Text(
+                                                'Submit answer',
+                                              ),
+                                            ),
+                                          )
+                                        : const SizedBox(
+                                            width: double.infinity,
+                                          ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          LifelineBar(
+                            onFiftyFifty: canFiftyFifty ? _useFiftyFifty : null,
+                            onSkip: canSkip ? _useSkip : null,
+                            onMic: () {}, // voice answers are wired in a later task
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }

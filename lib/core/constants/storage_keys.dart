@@ -11,4 +11,7 @@ class StorageKeys {
   /// SQLCipher key of the local database (secure storage, not
   /// SharedPreferences).
   static const String databaseKey = 'database_key';
+
+  /// Persisted toggle for automatically reading questions and options aloud.
+  static const String autoReadQuestions = 'auto_read_questions';
 }

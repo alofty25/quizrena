@@ -51,4 +51,31 @@ class MatchParticipantDao {
       <Object?>[playerId],
     );
   }
+
+  /// Finished solo rounds with a set difficulty, newest first, for the
+  /// adaptive difficulty. A null [playerId] means every player.
+  /// Each row: difficulty, correct, total, average_time_ms.
+  ///
+  /// The player filter is left out rather than bound as null: Android's
+  /// SQLCipher rejects null query arguments.
+  Future<List<Map<String, Object?>>> findRecentRounds({
+    String? playerId,
+    int limit = 10,
+  }) {
+    final String player = playerId == null ? '' : 'AND p.player_id = ? ';
+    return db.rawQuery(
+      'SELECT m.difficulty, SUM(a.is_correct) AS correct, '
+      'COUNT(a.id) AS total, AVG(a.time_taken_ms) AS average_time_ms '
+      'FROM match_participants p '
+      'JOIN matches m ON m.id = p.match_id '
+      'JOIN match_answers a ON a.participant_id = p.id '
+      "WHERE m.mode = 'solo' AND m.status = 'finished' "
+      'AND m.difficulty IS NOT NULL '
+      '$player'
+      'GROUP BY p.id '
+      'ORDER BY m.finished_at DESC '
+      'LIMIT ?',
+      <Object?>[?playerId, limit],
+    );
+  }
 }

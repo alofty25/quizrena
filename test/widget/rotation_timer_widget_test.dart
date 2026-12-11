@@ -3,10 +3,13 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:quizrena/core/game/game_state.dart';
 import 'package:quizrena/core/theme/app_theme.dart';
 import 'package:quizrena/data/models/question_model.dart';
 import 'package:quizrena/viewmodels/game_viewmodel.dart';
-import 'package:quizrena/views/widgets/game_lifecycle_observer.dart';
+import 'package:quizrena/views/screens/question/question_screen.dart';
+import 'package:quizrena/views/screens/question/widgets/answer_option.dart';
+import 'package:quizrena/views/screens/results/results_screen.dart';
 
 Question _makeQuestion(int index) {
   return Question.fromJson(<String, dynamic>{
@@ -35,44 +38,30 @@ class _FakeClock {
   }
 }
 
-/// Minimal consumer harness mimicking the Question screen backed by
-/// [GameViewModel] via [Provider] and wrapped with [GameLifecycleObserver].
-class _MinimalQuestionHarness extends StatelessWidget {
-  const _MinimalQuestionHarness();
+Future<void> _pumpQuestionScreen(
+  WidgetTester tester, {
+  required GameViewModel viewModel,
+  Size size = const Size(390, 844),
+}) async {
+  tester.view.devicePixelRatio = 1.0;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
 
-  @override
-  Widget build(BuildContext context) {
-    final Orientation orientation = MediaQuery.orientationOf(context);
-    return GameLifecycleObserver(
-      child: Scaffold(
-        body: Consumer<GameViewModel>(
-          builder: (BuildContext context, GameViewModel vm, _) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text('orientation:${orientation.name}'),
-                Text('questionIndex:${vm.currentIndex}'),
-                Text('remaining:${vm.remainingSeconds}'),
-                Text('score:${vm.score}'),
-                Text('selected:${vm.selectedOption ?? "none"}'),
-                Text('paused:${vm.isPaused}'),
-                for (final String option in vm.visibleOptions)
-                  TextButton(
-                    onPressed: () => vm.selectOption(option),
-                    child: Text(option),
-                  ),
-              ],
-            );
-          },
-        ),
+  await tester.pumpWidget(
+    ChangeNotifierProvider<GameViewModel>.value(
+      value: viewModel,
+      child: MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: const QuestionScreen(),
       ),
-    );
-  }
+    ),
+  );
 }
 
 void main() {
   testWidgets(
-    'preserves remaining time, score, selected answer, and question index across portrait -> landscape rotation',
+    'QuestionScreen preserves remaining time, score, selected answer, and question index across portrait -> landscape rotation',
     (WidgetTester tester) async {
       final _FakeClock clock = _FakeClock();
       final GameViewModel vm = GameViewModel(
@@ -88,65 +77,75 @@ void main() {
       ];
       vm.startGame(questions: questions, secondsPerQuestion: 15);
 
-      // Score Q1 immediately so score is non-zero (+150) and we are on Q2 (index 1).
+      // Score Q1 immediately so score is non-zero (+150) and we are on Q2.
       vm.submitAnswer(questions[0].correctAnswer);
       expect(vm.score, 150);
       expect(vm.currentIndex, 1);
 
-      // Start in portrait viewport.
-      tester.view.devicePixelRatio = 1.0;
-      tester.view.physicalSize = const Size(800, 1600);
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      await tester.pumpWidget(
-        ChangeNotifierProvider<GameViewModel>.value(
-          value: vm,
-          child: MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: const _MinimalQuestionHarness(),
-          ),
-        ),
+      await _pumpQuestionScreen(
+        tester,
+        viewModel: vm,
+        size: const Size(390, 844),
       );
 
-      expect(find.text('orientation:portrait'), findsOneWidget);
-      expect(find.text('questionIndex:1'), findsOneWidget);
-      expect(find.text('remaining:15'), findsOneWidget);
-      expect(find.text('score:150'), findsOneWidget);
+      expect(find.text('Question 2 of 2'), findsOneWidget);
+      expect(find.text('150 pts'), findsOneWidget);
+      expect(find.text('0:15'), findsOneWidget);
 
-      // Advance timer partially by 4s (11s remaining) and tap an option to select it.
+      // Advance timer by 4s (11s remaining) and tap an option to select it.
       clock.advance(const Duration(seconds: 4));
       vm.tickTimer();
       await tester.pump();
-      expect(find.text('remaining:11'), findsOneWidget);
+      expect(find.text('0:11'), findsOneWidget);
 
       final String chosenOption = questions[1].correctAnswer;
       await tester.tap(find.text(chosenOption));
       await tester.pump();
-      expect(find.text('selected:$chosenOption'), findsOneWidget);
+      expect(vm.selectedOption, chosenOption);
 
-      // Snapshot option order before rotation.
+      final int chosenIndex = questions[1].options.indexOf(chosenOption);
+      expect(
+        tester
+            .widget<AnswerOption>(find.byType(AnswerOption).at(chosenIndex))
+            .state,
+        AnswerState.selected,
+      );
+
       final List<String> optionsBeforeRotation = List<String>.from(
         vm.visibleOptions,
       );
 
       // Simulate device rotation: portrait -> landscape.
-      tester.view.physicalSize = const Size(1600, 800);
+      tester.view.physicalSize = const Size(844, 390);
       await tester.pump();
 
-      // Orientation updated, while all active game state stayed intact and unpaused.
-      expect(find.text('orientation:landscape'), findsOneWidget);
-      expect(find.text('questionIndex:1'), findsOneWidget);
-      expect(find.text('remaining:11'), findsOneWidget);
-      expect(find.text('score:150'), findsOneWidget);
-      expect(find.text('selected:$chosenOption'), findsOneWidget);
-      expect(find.text('paused:false'), findsOneWidget);
+      // Layout switched to 2x2 grid while all active state stayed intact.
+      final Offset firstTile = tester.getTopLeft(
+        find.byType(AnswerOption).at(0),
+      );
+      final Offset secondTile = tester.getTopLeft(
+        find.byType(AnswerOption).at(1),
+      );
+      expect(secondTile.dy, firstTile.dy);
+      expect(secondTile.dx, greaterThan(firstTile.dx));
+
+      expect(find.text('Question 2 of 2'), findsOneWidget);
+      expect(find.text('0:11'), findsOneWidget);
+      expect(find.text('150 pts'), findsOneWidget);
+      expect(vm.selectedOption, chosenOption);
+      expect(vm.isPaused, isFalse);
+      expect(
+        tester
+            .widget<AnswerOption>(find.byType(AnswerOption).at(chosenIndex))
+            .state,
+        AnswerState.selected,
+      );
       expect(vm.visibleOptions, orderedEquals(optionsBeforeRotation));
     },
   );
 
   testWidgets(
-    'GameLifecycleObserver pauses timer when backgrounded and resumes with exact remaining time',
+    'QuestionScreen pauses timer when backgrounded and resumes with exact remaining time',
     (WidgetTester tester) async {
       final _FakeClock clock = _FakeClock();
       final GameViewModel vm = GameViewModel(
@@ -161,23 +160,16 @@ void main() {
         secondsPerQuestion: 15,
       );
 
-      await tester.pumpWidget(
-        ChangeNotifierProvider<GameViewModel>.value(
-          value: vm,
-          child: MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: const _MinimalQuestionHarness(),
-          ),
-        ),
-      );
+      await _pumpQuestionScreen(tester, viewModel: vm);
 
       // Advance 4s in foreground -> 11s left.
       clock.advance(const Duration(seconds: 4));
       vm.tickTimer();
       await tester.pump();
-      expect(find.text('remaining:11'), findsOneWidget);
+      expect(find.text('0:11'), findsOneWidget);
+      expect(find.byIcon(Icons.timer_outlined), findsOneWidget);
 
-      // App becomes inactive (e.g., incoming call / dialog) -> pauses timer.
+      // App becomes inactive / paused -> pauses timer.
       addTearDown(
         () => tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
@@ -186,25 +178,71 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await tester.pump();
       expect(vm.isPaused, isTrue);
-      expect(find.text('paused:true'), findsOneWidget);
+      expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
 
-      // App transitions fully to background (paused).
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
       expect(vm.isPaused, isTrue);
 
-      // 30s pass while app is backgrounded -> remaining stays 11s.
+      // 30s pass while backgrounded -> remaining stays 11s.
       clock.advance(const Duration(seconds: 30));
       vm.tickTimer();
+      await tester.pump();
       expect(vm.remainingSeconds, 11);
       expect(vm.currentIndex, 0);
+      expect(find.text('0:11'), findsOneWidget);
 
       // App returns to foreground -> resumes cleanly from 11s.
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
       expect(vm.isPaused, isFalse);
-      expect(find.text('paused:false'), findsOneWidget);
-      expect(find.text('remaining:11'), findsOneWidget);
-      expect(find.text('questionIndex:0'), findsOneWidget);
+      expect(find.byIcon(Icons.timer_outlined), findsOneWidget);
+      expect(find.text('0:11'), findsOneWidget);
+      expect(find.text('Question 1 of 2'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'QuestionScreen timeout records unanswered question, advances, and opens ResultsScreen on last question',
+    (WidgetTester tester) async {
+      final _FakeClock clock = _FakeClock();
+      final GameViewModel vm = GameViewModel(
+        random: Random(13),
+        clock: clock.call,
+        enableAutoTimer: false,
+      );
+      addTearDown(vm.dispose);
+
+      vm.startGame(
+        questions: <Question>[_makeQuestion(1), _makeQuestion(2)],
+        secondsPerQuestion: 15,
+      );
+
+      await _pumpQuestionScreen(tester, viewModel: vm);
+      expect(find.text('Question 1 of 2'), findsOneWidget);
+
+      // Let Q1 expire -> recorded as timed out and automatically advances to Q2.
+      clock.advance(const Duration(seconds: 15));
+      vm.tickTimer();
+      await tester.pump();
+
+      expect(vm.answerRecords.length, 1);
+      expect(vm.answerRecords.first.chosenAnswer, isNull);
+      expect(vm.answerRecords.first.wasTimedOut, isTrue);
+      expect(vm.answerRecords.first.pointsEarned, 0);
+      expect(vm.currentIndex, 1);
+      expect(find.text('Question 2 of 2'), findsOneWidget);
+      expect(find.text('0:15'), findsOneWidget);
+
+      // Let Q2 (final question) expire -> finishes game and opens ResultsScreen.
+      clock.advance(const Duration(seconds: 15));
+      vm.tickTimer();
+      await tester.pumpAndSettle();
+
+      expect(vm.state, GameState.finished);
+      expect(vm.answerRecords.length, 2);
+      expect(vm.answerRecords.last.wasTimedOut, isTrue);
+      expect(find.byType(ResultsScreen), findsOneWidget);
     },
   );
 }

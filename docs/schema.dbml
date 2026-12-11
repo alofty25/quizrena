@@ -44,7 +44,7 @@ Table question_packs {
   Note: 'A pack must have 5 to 50 questions to be created or saved (checked in the pack editor view-model; SQLite cannot CHECK across rows). Only shared packs of a registered local owner are queued in pending_changes.'
 
   indexes {
-    (owner_id, title) [unique, name: 'idx_question_packs_owner_title', note: 'Also serves "my packs" list']
+    (owner_id, title) [unique, name: 'idx_question_packs_owner_title', note: 'Partial: WHERE deleted_at IS NULL (DBML cannot express it, see schema.sql). Also serves "my packs" list']
   }
 }
 

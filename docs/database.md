@@ -162,7 +162,7 @@ Each index serves a specific screen or background job.
 | --- | --- | --- |
 | `idx_cached_questions_rotation (category_id, used_at)` | Next unused cached questions of a category; check whether a category is used up and reset it | Question screen (offline play) |
 | `idx_players_nickname_local_registered (nickname) WHERE is_guest = 0 AND is_remote = 0` | Nickname taken on this device? | Registration, Profile settings |
-| `idx_question_packs_owner_title (owner_id, title)` unique | A player's packs; unique title per owner | Question Packs |
+| `idx_question_packs_owner_title (owner_id, title) WHERE deleted_at IS NULL` unique | A player's packs; unique title per owner among packs that are not deleted | Question Packs |
 | `idx_pack_questions_order (pack_id, position)` unique | A pack's questions in order | Question Packs editor, custom pack game |
 | `idx_matches_history (status, finished_at)` | Finished matches, newest first | Leaderboards & Profile (match history) |
 | `idx_matches_daily (daily_date)` | Was today's daily challenge played? Daily streak | Home, streak reminder notification |

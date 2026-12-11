@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'core/theme/app_theme.dart';
+import 'data/datasources/local/app_database.dart';
 import 'viewmodels/theme_viewmodel.dart';
 import 'views/screens/splash_auth/splash_screen.dart';
 
@@ -18,20 +19,31 @@ Future<void> main() async {
   final ThemeViewModel themeViewModel = ThemeViewModel();
   await themeViewModel.loadTheme();
 
-  runApp(QuizrenaApp(themeViewModel: themeViewModel));
+  // Created on first launch, upgraded when the schema version goes up
+  final AppDatabase database = await AppDatabase.open();
+
+  runApp(QuizrenaApp(themeViewModel: themeViewModel, database: database));
 }
 
 /// Root widget: exposes [ThemeViewModel] to the tree and applies the
 /// selected [ThemeMode] to the [MaterialApp].
 class QuizrenaApp extends StatelessWidget {
-  const QuizrenaApp({super.key, required this.themeViewModel});
+  const QuizrenaApp({
+    super.key,
+    required this.themeViewModel,
+    required this.database,
+  });
 
   final ThemeViewModel themeViewModel;
+  final AppDatabase database;
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider<ThemeViewModel>.value(
-      value: themeViewModel,
+    return MultiProvider(
+      providers: [
+        Provider<AppDatabase>.value(value: database),
+        ChangeNotifierProvider<ThemeViewModel>.value(value: themeViewModel),
+      ],
       child: Consumer<ThemeViewModel>(
         builder: (BuildContext context, ThemeViewModel viewModel, _) {
           return MaterialApp(

@@ -6,10 +6,12 @@ class DifficultySelector extends StatelessWidget {
     super.key,
     required this.selected,
     required this.onChanged,
+    this.enabled = true,
   });
 
   final Difficulty selected;
   final ValueChanged<Difficulty> onChanged;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +22,7 @@ class DifficultySelector extends StatelessWidget {
           ButtonSegment<Difficulty>(value: d, label: Text(d.label)),
       ],
       selected: {selected},
-      onSelectionChanged: (s) => onChanged(s.first),
+      onSelectionChanged: enabled ? (s) => onChanged(s.first) : null,
     );
   }
 }

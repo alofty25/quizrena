@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
+import 'package:quizrena/data/repositories/difficulty_repository.dart';
 import 'package:quizrena/data/repositories/trivia_repository.dart';
 import 'package:quizrena/features/game_setup/models/game_mode.dart';
 import 'package:quizrena/features/game_setup/view_models/game_setup_view_model.dart';
@@ -20,10 +21,14 @@ class GameSetupScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
-      create: (context) => GameSetupViewModel(
-        mode: mode,
-        repository: context.read<TriviaRepository?>(),
-      )..loadCategories(),
+      create: (context) =>
+          GameSetupViewModel(
+              mode: mode,
+              repository: context.read<TriviaRepository?>(),
+              difficultyRepository: context.read<DifficultyRepository?>(),
+            )
+            ..loadCategories()
+            ..loadAdaptive(),
       child: const _GameSetupView(),
     );
   }
@@ -101,9 +106,26 @@ class _GameSetupViewState extends State<_GameSetupView> {
 
     final difficultySection = SetupSection(
       title: 'Difficulty',
-      child: DifficultySelector(
-        selected: vm.difficulty,
-        onChanged: vm.selectDifficulty,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (vm.canAdapt)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.auto_graph),
+              title: const Text('Adaptive'),
+              subtitle: Text(
+                vm.adaptiveReason ?? 'Pick from your recent rounds',
+              ),
+              value: vm.isAdaptive,
+              onChanged: vm.setAdaptive,
+            ),
+          DifficultySelector(
+            selected: vm.difficulty,
+            onChanged: vm.selectDifficulty,
+            enabled: !vm.isAdaptive,
+          ),
+        ],
       ),
     );
 

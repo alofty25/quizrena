@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'core/game/adaptive_difficulty.dart';
+import 'core/game/difficulty_model.dart';
 import 'core/services/flutter_tts_service.dart';
 import 'core/services/tts_service.dart';
 import 'core/theme/app_theme.dart';
@@ -8,6 +10,7 @@ import 'data/datasources/local/app_database.dart';
 import 'data/datasources/local/database_key.dart';
 import 'data/datasources/local/database_lifecycle.dart';
 import 'data/datasources/remote/trivia_api.dart';
+import 'data/repositories/difficulty_repository.dart';
 import 'data/repositories/trivia_repository.dart';
 import 'viewmodels/settings_viewmodel.dart';
 import 'viewmodels/theme_viewmodel.dart';
@@ -37,11 +40,15 @@ Future<void> main() async {
   // Closed in the background, reopened on resume
   DatabaseLifecycle(database).start();
 
+  // XGBoost trees for the adaptive difficulty, run on the device
+  final DifficultyModel difficultyModel = await DifficultyModel.load();
+
   runApp(
     QuizrenaApp(
       themeViewModel: themeViewModel,
       settingsViewModel: settingsViewModel,
       database: database,
+      difficultyModel: difficultyModel,
     ),
   );
 }
@@ -54,12 +61,14 @@ class QuizrenaApp extends StatelessWidget {
     required this.themeViewModel,
     required this.settingsViewModel,
     required this.database,
+    required this.difficultyModel,
     this.ttsService,
   });
 
   final ThemeViewModel themeViewModel;
   final SettingsViewModel settingsViewModel;
   final AppDatabase database;
+  final DifficultyModel difficultyModel;
   final TtsService? ttsService;
 
   @override
@@ -69,6 +78,12 @@ class QuizrenaApp extends StatelessWidget {
         Provider<AppDatabase>.value(value: database),
         Provider<TriviaRepository?>(
           create: (_) => TriviaRepository(database: database, api: TriviaApi()),
+        ),
+        Provider<DifficultyRepository?>(
+          create: (_) => DifficultyRepository(
+            database: database,
+            rule: AdaptiveDifficulty(difficultyModel),
+          ),
         ),
         Provider<TtsService>(
           create: (_) => ttsService ?? FlutterTtsService(),

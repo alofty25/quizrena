@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:quizrena/core/theme/app_theme.dart';
 import 'package:quizrena/features/game_setup/views/game_setup_screen.dart';
+import 'package:quizrena/viewmodels/game_viewmodel.dart';
 import 'package:quizrena/viewmodels/theme_viewmodel.dart';
 import 'package:quizrena/views/screens/home/home_screen.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
@@ -17,8 +18,13 @@ Future<void> _pump(WidgetTester tester, Widget home) async {
   addTearDown(tester.view.reset);
 
   await tester.pumpWidget(
-    ChangeNotifierProvider(
-      create: (_) => ThemeViewModel(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => ThemeViewModel()),
+        ChangeNotifierProvider(
+          create: (_) => GameViewModel(enableAutoTimer: false),
+        ),
+      ],
       child: MaterialApp(theme: AppTheme.lightTheme, home: home),
     ),
   );
@@ -76,20 +82,40 @@ void main() {
     expect(find.byType(QuestionPacksScreen), findsOneWidget);
   });
 
-  testWidgets('question opens results once the answer is revealed', (
+  testWidgets('game setup starts a session and opens question screen', (
     tester,
   ) async {
-    await _pump(tester, const QuestionScreen());
-    expect(find.text('See results'), findsNothing);
+    await _pump(tester, const GameSetupScreen());
 
-    await tester.tap(find.text('Saturn'));
-    await tester.pump();
-    await tester.tap(find.text('Saturn'));
+    await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('See results'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(ResultsScreen), findsOneWidget);
+    expect(find.byType(QuestionScreen), findsOneWidget);
+    expect(find.text('Question 1 of 10'), findsOneWidget);
   });
+
+  testWidgets(
+    'question opens results on final answer and Play again restarts the match',
+    (tester) async {
+      await _pump(tester, const QuestionScreen());
+      await tester.pump();
+      expect(find.text('Submit answer'), findsNothing);
+
+      await tester.tap(find.text('Saturn'));
+      await tester.pump();
+      expect(find.text('Submit answer'), findsOneWidget);
+
+      await tester.tap(find.text('Saturn'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ResultsScreen), findsOneWidget);
+      expect(find.text('150'), findsOneWidget);
+
+      await tester.tap(find.text('Play again'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(QuestionScreen), findsOneWidget);
+      expect(find.text('0 pts'), findsOneWidget);
+    },
+  );
 }

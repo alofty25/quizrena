@@ -65,9 +65,11 @@ CREATE TABLE question_packs (
   deleted_at    INTEGER                                             -- soft delete
 );
 
--- Unique title per owner; also serves the "my packs" list.
+-- Unique title per owner among packs that are not deleted, so a soft-deleted
+-- pack's title can be reused; also serves the "my packs" list.
 CREATE UNIQUE INDEX idx_question_packs_owner_title
-  ON question_packs (owner_id, title);
+  ON question_packs (owner_id, title)
+  WHERE deleted_at IS NULL;
 
 -- ---------------------------------------------------------------------------
 -- pack_questions: custom questions inside a pack, in order.

@@ -7,16 +7,27 @@ class CategoryDao {
   final DatabaseExecutor db;
 
   /// Inserts new categories and refreshes existing ones.
-  /// An upsert, not REPLACE: REPLACE deletes the row first, which the
-  /// foreign keys from questions and matches would block.
+  ///
+  /// Not REPLACE: REPLACE deletes the row first, which the foreign keys from
+  /// questions and matches would block. Not `ON CONFLICT DO UPDATE` either:
+  /// that needs SQLite 3.24, and Android only ships it from Android 11.
+  /// So each row is updated first, then inserted only if it did not exist.
   Future<void> upsertAll(List<Map<String, Object?>> categories) async {
     final Batch batch = db.batch();
     for (final Map<String, Object?> category in categories) {
-      batch.rawInsert(
-        'INSERT INTO categories (id, name, last_updated) VALUES (?, ?, ?) '
-        'ON CONFLICT (id) DO UPDATE SET '
-        'name = excluded.name, last_updated = excluded.last_updated',
-        <Object?>[category['id'], category['name'], category['last_updated']],
+      batch.update(
+        'categories',
+        <String, Object?>{
+          'name': category['name'],
+          'last_updated': category['last_updated'],
+        },
+        where: 'id = ?',
+        whereArgs: <Object?>[category['id']],
+      );
+      batch.insert(
+        'categories',
+        category,
+        conflictAlgorithm: ConflictAlgorithm.ignore,
       );
     }
     await batch.commit(noResult: true);

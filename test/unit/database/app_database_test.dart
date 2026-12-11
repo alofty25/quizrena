@@ -324,6 +324,29 @@ void main() {
       expect(await database.questionPacks.findByOwner(playerId), isEmpty);
     });
 
+    test('a soft-deleted pack title can be used again', () async {
+      final Map<String, Object?> pack = <String, Object?>{
+        'id': 'pack-1',
+        'owner_id': playerId,
+        'title': 'Movies',
+        'last_updated': 1,
+      };
+      await database.questionPacks.insert(pack);
+      final Map<String, Object?> sameTitle = <String, Object?>{
+        ...pack,
+        'id': 'pack-2',
+      };
+      await expectLater(
+        database.questionPacks.insert(sameTitle),
+        throwsA(isA<DatabaseException>()),
+      );
+      await database.questionPacks.softDelete('pack-1', 99);
+      await database.questionPacks.insert(sameTitle);
+      final List<Map<String, Object?>> packs = await database.questionPacks
+          .findByOwner(playerId);
+      expect(packs.single['id'], 'pack-2');
+    });
+
     test('deleting a match removes its participants and answers', () async {
       await database.cachedQuestions.insertAll(<Map<String, Object?>>[
         question('q1', 9),

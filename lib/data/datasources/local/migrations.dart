@@ -65,6 +65,7 @@ const List<String> _version1 = <String>[
   '''
   CREATE UNIQUE INDEX idx_question_packs_owner_title
     ON question_packs (owner_id, title)
+    WHERE deleted_at IS NULL
   ''',
 
   // pack_questions: questions inside a pack, in order

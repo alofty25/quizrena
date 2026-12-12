@@ -22,7 +22,7 @@ import 'views/screens/splash_auth/splash_screen.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import 'firebase_options.dart';
-
+import 'data/repositories/home_repository.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
@@ -92,6 +92,9 @@ class QuizrenaApp extends StatelessWidget {
             database: database,
             rule: AdaptiveDifficulty(difficultyModel),
           ),
+        ),
+        Provider<HomeRepository?>(
+          create: (_) => HomeRepository(database: database),
         ),
         Provider<TtsService>(
           create: (_) => ttsService ?? FlutterTtsService(),

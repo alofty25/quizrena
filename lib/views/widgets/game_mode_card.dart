@@ -12,9 +12,12 @@ const Map<String, setup.GameMode> _setupModes = {
 };
 
 class GameModeCard extends StatelessWidget {
-  const GameModeCard({super.key, required this.mode});
+  const GameModeCard({super.key, required this.mode, this.onReturn});
 
   final GameMode mode;
+
+  /// Called when the player comes back to Home, so it can refresh.
+  final VoidCallback? onReturn;
 
   @override
   Widget build(BuildContext context) {
@@ -23,13 +26,16 @@ class GameModeCard extends StatelessWidget {
 
     return Card(
       child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => GameSetupScreen(
-              mode: _setupModes[mode.id] ?? setup.GameMode.solo,
+        onTap: () async {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => GameSetupScreen(
+                mode: _setupModes[mode.id] ?? setup.GameMode.solo,
+              ),
             ),
-          ),
-        ),
+          );
+          onReturn?.call();
+        },
         child: Padding(
           padding: AppSpacing.cardPadding,
           child: Column(

@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 
 class DailyChallengeCard extends StatelessWidget {
-  const DailyChallengeCard({super.key});
+  const DailyChallengeCard({super.key, this.todayScore});
+
+  /// Score of today's daily challenge, or null if it was not played yet.
+  final int? todayScore;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final bool played = todayScore != null;
 
     return Card(
       color: colors.primaryContainer,
@@ -32,7 +36,9 @@ class DailyChallengeCard extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    'Not played yet today',
+                    played
+                        ? 'Played today: $todayScore points'
+                        : 'Not played yet today',
                     style: textTheme.bodyMedium?.copyWith(
                       color: colors.onPrimaryContainer,
                     ),
@@ -41,8 +47,9 @@ class DailyChallengeCard extends StatelessWidget {
               ),
             ),
             ElevatedButton(
-              onPressed: () {}, // connected in Sprint 3
-              child: const Text('Play'),
+              // the challenge itself is built in Sprint 3
+              onPressed: played ? null : () {},
+              child: Text(played ? 'Done' : 'Play'),
             ),
           ],
         ),

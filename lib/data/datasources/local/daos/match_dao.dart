@@ -76,35 +76,38 @@ class MatchDao {
     );
     return rows.isNotEmpty;
   }
-}
 
+  Future<List<String>> findPlayedDays({
+    String? playerId,
+    int limit = 400,
+  }) async {
+    final String join = playerId == null
+        ? ''
+        : 'JOIN match_participants p '
+              'ON p.match_id = m.id AND p.player_id = ? ';
+    final List<Map<String, Object?>> rows = await db.rawQuery(
+      "SELECT DISTINCT date(m.finished_at / 1000, 'unixepoch', 'localtime') "
+      'AS day FROM matches m '
+      '$join'
+      "WHERE m.status = 'finished' AND m.finished_at IS NOT NULL "
+      'ORDER BY day DESC '
+      'LIMIT ?',
+      playerId == null ? <Object?>[limit] : <Object?>[playerId, limit],
+    );
+    return <String>[
+      for (final Map<String, Object?> row in rows) row['day']! as String,
+    ];
+  }
 
-Future<List<String>> findPlayedDays({String? playerId, int limit = 400}) async {
-  final String join = playerId == null
-      ? ''
-      : 'JOIN match_participants p '
-      'ON p.match_id = m.id AND p.player_id = ? ';
-  final List<Map<String, Object?>> rows = await db.rawQuery(
-    "SELECT DISTINCT date(m.finished_at / 1000, 'unixepoch', 'localtime') "
-        'AS day FROM matches m '
-        '$join'
-        "WHERE m.status = 'finished' AND m.finished_at IS NOT NULL "
-        'ORDER BY day DESC '
-        'LIMIT ?',
-    <Object?>[?playerId, limit],
-  );
-  return <String>[for (final Map<String, Object?> row in rows) row['day']! as String];
-}
-
-
-Future<int?> findDailyScore(String dailyDate) async {
-  final List<Map<String, Object?>> rows = await db.rawQuery(
-    'SELECT p.score FROM matches m '
-        'JOIN match_participants p ON p.match_id = m.id '
-        "WHERE m.daily_date = ? AND m.status = 'finished' "
-        'ORDER BY m.finished_at DESC, p.seat '
-        'LIMIT 1',
-    <Object?>[dailyDate],
-  );
-  return rows.isEmpty ? null : (rows.first['score']! as num).toInt();
+  Future<int?> findDailyScore(String dailyDate) async {
+    final List<Map<String, Object?>> rows = await db.rawQuery(
+      'SELECT p.score FROM matches m '
+      'JOIN match_participants p ON p.match_id = m.id '
+      "WHERE m.daily_date = ? AND m.status = 'finished' "
+      'ORDER BY m.finished_at DESC, p.seat '
+      'LIMIT 1',
+      <Object?>[dailyDate],
+    );
+    return rows.isEmpty ? null : (rows.first['score']! as num).toInt();
+  }
 }

@@ -5,7 +5,7 @@ import 'package:quizrena/data/repositories/home_repository.dart';
 /// What the Home screen shows: the current streak and today's daily status.
 class HomeViewModel extends ChangeNotifier {
   HomeViewModel({required this._repository, DateTime Function()? now})
-      : _now = now ?? DateTime.now;
+    : _now = now ?? DateTime.now;
 
   // Null in tests and previews that have no database
   final HomeRepository? _repository;

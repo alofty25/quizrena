@@ -4,11 +4,11 @@ import 'package:quizrena/data/repositories/home_repository.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 Map<String, Object?> match(
-    String id, {
-      String status = 'finished',
-      int? finishedAt,
-      String? dailyDate,
-    }) {
+  String id, {
+  String status = 'finished',
+  int? finishedAt,
+  String? dailyDate,
+}) {
   return <String, Object?>{
     'id': id,
     'mode': 'solo',
@@ -30,7 +30,8 @@ Map<String, Object?> participant(String id, String matchId, {int score = 0}) {
   };
 }
 
-int at(int day, int hour) => DateTime(2026, 12, day, hour).millisecondsSinceEpoch;
+int at(int day, int hour) =>
+    DateTime(2026, 12, day, hour).millisecondsSinceEpoch;
 
 void main() {
   late AppDatabase database;

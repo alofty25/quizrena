@@ -43,7 +43,10 @@ void main() {
   });
 
   test('played today and yesterday gives a streak of 2', () async {
-    repository.days = <DateTime>[DateTime(2026, 12, 12), DateTime(2026, 12, 11)];
+    repository.days = <DateTime>[
+      DateTime(2026, 12, 12),
+      DateTime(2026, 12, 11),
+    ];
 
     await viewModel.load();
 
@@ -51,7 +54,10 @@ void main() {
   });
 
   test('missed a day: the streak starts again', () async {
-    repository.days = <DateTime>[DateTime(2026, 12, 12), DateTime(2026, 12, 10)];
+    repository.days = <DateTime>[
+      DateTime(2026, 12, 12),
+      DateTime(2026, 12, 10),
+    ];
 
     await viewModel.load();
 

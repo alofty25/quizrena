@@ -12,7 +12,11 @@ import 'core/theme/app_theme.dart';
 import 'data/datasources/local/app_database.dart';
 import 'data/datasources/local/database_key.dart';
 import 'data/datasources/local/database_lifecycle.dart';
+import 'core/config/chatbot_config.dart';
+import 'core/services/auth_session.dart';
+import 'data/datasources/remote/chatbot_service.dart';
 import 'data/datasources/remote/trivia_api.dart';
+import 'data/repositories/chat_repository.dart';
 import 'data/repositories/difficulty_repository.dart';
 import 'data/repositories/trivia_repository.dart';
 import 'viewmodels/settings_viewmodel.dart';
@@ -96,6 +100,15 @@ class QuizrenaApp extends StatelessWidget {
         ),
         Provider<HomeRepository?>(
           create: (_) => HomeRepository(database: database),
+        ),
+        // Qiri's chat is for logged-in players only
+        Provider<AuthSession?>(create: (_) => const FirebaseAuthSession()),
+        // Qiri support chat, talks to llama-server on the dev laptop
+        Provider<ChatRepository?>(
+          create: (_) => ChatRepository(
+            service: ChatbotService(config: ChatbotConfig.fromEnvironment()),
+          ),
+          dispose: (_, ChatRepository? repository) => repository?.close(),
         ),
         Provider<TtsService>(
           create: (_) => ttsService ?? FlutterTtsService(),

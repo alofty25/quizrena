@@ -11,6 +11,7 @@ import 'package:quizrena/views/screens/question_packs/question_packs_screen.dart
 import 'package:quizrena/views/screens/settings/settings_screen.dart';
 import 'package:quizrena/views/widgets/daily_challenge_card.dart';
 import 'package:quizrena/views/widgets/game_mode_card.dart';
+import 'package:quizrena/views/widgets/qiri_launcher.dart';
 import 'package:quizrena/views/widgets/streak_indicator.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -80,10 +81,21 @@ class _HomeScreenState extends State<HomeScreen> {
           },
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {}, // voice commands wired in Sprint 3
-        tooltip: 'Voice command',
-        child: const Icon(Icons.mic),
+      // Qiri on the far left, the voice button on the far right, same row
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: Padding(
+        padding: AppSpacing.horizontal(AppSpacing.md),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const QiriLauncher(),
+            FloatingActionButton(
+              onPressed: () {}, // voice commands wired in Sprint 3
+              tooltip: 'Voice command',
+              child: const Icon(Icons.mic),
+            ),
+          ],
+        ),
       ),
     );
   }

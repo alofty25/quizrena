@@ -12,6 +12,7 @@ Players pick a category and difficulty, answer timed multiple-choice questions f
 - Offline play from cached questions, with scores synced later
 - Voice: questions read aloud, answer by voice
 - Light and dark themes, phone and tablet layouts
+- Qiri, an in-app support assistant powered by a local model
 
 ## Tech stack
 - Flutter, MVVM architecture
@@ -41,6 +42,28 @@ Players pick a category and difficulty, answer timed multiple-choice questions f
 1. Install Flutter and Android Studio.
 2. Clone the repo and run `flutter pub get`.
 3. Run on an Android emulator: `flutter run --dart-define=ENV=dev`
+
+## Qiri, the support assistant (demo)
+Qiri answers questions about Quizrena using a small model that runs on the dev laptop. There is no hosted API. If the model can't be reached, the app keeps working and Qiri shows as sleeping, with a Retry button.
+
+**1. Start the model before running the app**
+- Model: `Qwen3.5-4B-Q4_K_M.gguf` (about 2.7 GB) from [unsloth/Qwen3.5-4B-GGUF](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF). Keep it outside the repo.
+- Start llama.cpp's server (thinking mode is turned off by the app for each request):
+  ```
+  llama-server -m Qwen3.5-4B-Q4_K_M.gguf -ngl 99 -c 8192 --jinja --host 0.0.0.0 --port 8081
+  ```
+  Docker Desktop ships a Vulkan build at `%USERPROFILE%\.docker\bin\inference\llama-server.exe`. With that build, run `--list-devices` first and pick the NVIDIA GPU with `--device VulkanN`.
+- Check it: `curl http://localhost:8081/health` should return `{"status":"ok"}`.
+
+**2. Run the app with the chatbot address**
+```
+flutter run --dart-define-from-file=env/emulator.json
+```
+`env/emulator.json` sets `CHATBOT_BASE_URL` to `http://10.0.2.2:8081` (the laptop as the emulator sees it). Without it, Qiri just sleeps. Plain HTTP is only allowed to `10.0.2.2` (`android/app/src/main/res/xml/network_security_config.xml`).
+
+**3. Open the chat:** tap the floating Qiri on the Home screen.
+
+**Real phone (later):** expose the server through a Cloudflare named tunnel (HTTPS, so no network security change is needed), then run with `--dart-define=CHATBOT_BASE_URL=https://<your-tunnel-host>`. A public URL lets anyone use the laptop's GPU, so add an API key (`llama-server --api-key`) before sharing it.
 
 ## Team
 | Name | GitHub |

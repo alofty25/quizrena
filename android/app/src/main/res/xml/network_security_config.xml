@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain HTTP is only allowed to the laptop running llama-server.
+     10.0.2.2 is the host machine as seen from the Android emulator.
+     Everything else (Firebase, Open Trivia DB, a Cloudflare tunnel) stays HTTPS. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

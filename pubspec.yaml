@@ -46,6 +46,9 @@ dependencies:
   http: ^1.7.0
   speech_to_text: ^7.5.0
   permission_handler: 12.0.1
+  dio: ^5.11.1
+  flutter_chat_ui: ^2.12.0
+  flutter_chat_core: ^2.9.1
 
 dev_dependencies:
   flutter_test:
@@ -72,6 +75,7 @@ flutter:
 
   assets:
     - assets/models/difficulty_xgb.json
+    - assets/images/qiri/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

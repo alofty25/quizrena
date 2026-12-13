@@ -2,15 +2,31 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'core/config/chatbot_config.dart';
+import 'core/game/adaptive_difficulty.dart';
+import 'core/game/difficulty_model.dart';
+import 'core/services/auth_session.dart';
+import 'core/services/flutter_tts_service.dart';
+import 'core/services/microphone_permission_service.dart';
+import 'core/services/speech_recognition_service.dart';
+import 'core/services/speech_to_text_service.dart';
+import 'core/services/tts_service.dart';
 import 'core/theme/app_theme.dart';
 import 'data/datasources/local/app_database.dart';
 import 'data/datasources/local/database_key.dart';
 import 'data/datasources/local/database_lifecycle.dart';
+import 'data/datasources/remote/chatbot_service.dart';
+import 'data/datasources/remote/trivia_api.dart';
+import 'data/repositories/chat_repository.dart';
+import 'data/repositories/difficulty_repository.dart';
+import 'data/repositories/home_repository.dart';
+import 'data/repositories/trivia_repository.dart';
 import 'firebase_options.dart';
 import 'routes/app_router.dart';
 import 'routes/app_routes.dart';
 import 'viewmodels/auth_session_viewmodel.dart';
 import 'viewmodels/game_viewmodel.dart';
+import 'viewmodels/settings_viewmodel.dart';
 import 'viewmodels/theme_viewmodel.dart';
 
 Future<void> main() async {
@@ -22,6 +38,9 @@ Future<void> main() async {
   final ThemeViewModel themeViewModel = ThemeViewModel();
   await themeViewModel.loadTheme();
 
+  final SettingsViewModel settingsViewModel = SettingsViewModel();
+  await settingsViewModel.loadSettings();
+
   // Created on first launch, upgraded when the schema version goes up,
   // encrypted with a key kept in the Android Keystore
   final AppDatabase database = await AppDatabase.open(
@@ -30,6 +49,9 @@ Future<void> main() async {
   // Closed in the background, reopened on resume
   DatabaseLifecycle(database).start();
 
+  // XGBoost trees for the adaptive difficulty, run on the device
+  final DifficultyModel difficultyModel = await DifficultyModel.load();
+
   final AuthSessionViewModel authSession = AuthSessionViewModel(
     listenToFirebase: true,
   );
@@ -37,28 +59,40 @@ Future<void> main() async {
   runApp(
     QuizrenaApp(
       themeViewModel: themeViewModel,
+      settingsViewModel: settingsViewModel,
       database: database,
+      difficultyModel: difficultyModel,
       authSession: authSession,
     ),
   );
 }
 
-/// Root widget: exposes app-wide ViewModels to the tree, applies the selected
-/// [ThemeMode], and wires all screens through [AppRouter].
+/// Root widget: exposes app-wide ViewModels and services to the tree, applies
+/// the selected [ThemeMode], and wires all screens through [AppRouter].
 class QuizrenaApp extends StatefulWidget {
   const QuizrenaApp({
     super.key,
     required this.themeViewModel,
+    this.settingsViewModel,
     this.database,
+    this.difficultyModel,
     this.authSession,
     this.gameViewModel,
+    this.ttsService,
+    this.speechService,
+    this.permissionService,
     this.initialRoute = AppRoutes.splash,
   });
 
   final ThemeViewModel themeViewModel;
+  final SettingsViewModel? settingsViewModel;
   final AppDatabase? database;
+  final DifficultyModel? difficultyModel;
   final AuthSessionViewModel? authSession;
   final GameViewModel? gameViewModel;
+  final TtsService? ttsService;
+  final SpeechRecognitionService? speechService;
+  final MicrophonePermissionService? permissionService;
   final String initialRoute;
 
   @override
@@ -105,13 +139,66 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
 
   @override
   Widget build(BuildContext context) {
+    final AppDatabase? database = widget.database;
+    final DifficultyModel? difficultyModel = widget.difficultyModel;
+    final SettingsViewModel? settingsViewModel = widget.settingsViewModel;
+
     return MultiProvider(
       providers: [
-        if (widget.database != null)
-          Provider<AppDatabase>.value(value: widget.database!),
+        if (database != null) ...[
+          Provider<AppDatabase>.value(value: database),
+          Provider<TriviaRepository?>(
+            create: (_) =>
+                TriviaRepository(database: database, api: TriviaApi()),
+          ),
+          Provider<HomeRepository?>(
+            create: (_) => HomeRepository(database: database),
+          ),
+          if (difficultyModel != null)
+            Provider<DifficultyRepository?>(
+              create: (_) => DifficultyRepository(
+                database: database,
+                rule: AdaptiveDifficulty(difficultyModel),
+              ),
+            ),
+        ],
+        // Qiri's chat is for logged-in players only
+        Provider<AuthSession?>(create: (_) => _SessionAuth(_authSession)),
+        // Qiri support chat, talks to llama-server on the dev laptop
+        Provider<ChatRepository?>(
+          create: (_) => ChatRepository(
+            service: ChatbotService(config: ChatbotConfig.fromEnvironment()),
+          ),
+          dispose: (_, ChatRepository? repository) => repository?.close(),
+        ),
+        Provider<TtsService>(
+          create: (_) => widget.ttsService ?? FlutterTtsService(),
+          dispose: (_, TtsService service) {
+            if (widget.ttsService == null) {
+              service.dispose();
+            }
+          },
+        ),
+        Provider<SpeechRecognitionService>(
+          create: (_) => widget.speechService ?? SpeechToTextService(),
+          dispose: (_, SpeechRecognitionService service) {
+            if (widget.speechService == null) {
+              service.dispose();
+            }
+          },
+        ),
+        Provider<MicrophonePermissionService>(
+          create: (_) =>
+              widget.permissionService ??
+              const PermissionHandlerMicrophoneService(),
+        ),
         ChangeNotifierProvider<ThemeViewModel>.value(
           value: widget.themeViewModel,
         ),
+        if (settingsViewModel != null)
+          ChangeNotifierProvider<SettingsViewModel>.value(
+            value: settingsViewModel,
+          ),
         ChangeNotifierProvider<AuthSessionViewModel>.value(value: _authSession),
         ChangeNotifierProvider<GameViewModel>.value(value: _gameViewModel),
       ],
@@ -131,4 +218,18 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
       ),
     );
   }
+}
+
+/// Lets Qiri's login check follow the app's session, so it agrees with the
+/// route guards.
+class _SessionAuth implements AuthSession {
+  _SessionAuth(this.session);
+
+  final AuthSessionViewModel session;
+
+  @override
+  bool get isLoggedIn => session.isAuthenticated;
+
+  @override
+  Future<void> signOut() => session.signOut();
 }

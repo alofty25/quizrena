@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
 import 'app_spacing.dart';
+import 'qiri_chat_colors.dart';
 
 /// Application themes (Material 3) for Quizrena.
 ///
@@ -96,7 +97,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      extensions: <ThemeExtension<dynamic>>[semantic],
+      extensions: <ThemeExtension<dynamic>>[semantic, QiriChatColors.night],
       textTheme: textTheme,
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,

@@ -3,18 +3,43 @@ import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/game_mode.dart';
+import 'package:quizrena/data/repositories/home_repository.dart';
 import 'package:quizrena/routes/app_routes.dart';
 import 'package:quizrena/routes/route_guards.dart';
 import 'package:quizrena/viewmodels/auth_session_viewmodel.dart';
+import 'package:quizrena/viewmodels/home_view_model.dart';
 import 'package:quizrena/viewmodels/theme_viewmodel.dart';
 import 'package:quizrena/views/screens/leaderboard_profile/leaderboard_profile_screen.dart';
 import 'package:quizrena/views/screens/question_packs/question_packs_screen.dart';
+import 'package:quizrena/views/screens/settings/settings_screen.dart';
 import 'package:quizrena/views/widgets/daily_challenge_card.dart';
 import 'package:quizrena/views/widgets/game_mode_card.dart';
+import 'package:quizrena/views/widgets/qiri_launcher.dart';
 import 'package:quizrena/views/widgets/streak_indicator.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late final HomeViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    // The repository is null in tests that have no database
+    _viewModel = HomeViewModel(repository: context.read<HomeRepository?>());
+    _viewModel.load();
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,27 +69,51 @@ class HomeScreen extends StatelessWidget {
             tooltip: 'Toggle theme',
           ),
           IconButton(
-            onPressed: () {}, // settings screen comes later
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (BuildContext context) => const SettingsScreen(),
+                ),
+              );
+            },
             icon: const Icon(Icons.settings),
             tooltip: 'Settings',
           ),
         ],
       ),
       body: SafeArea(
-        // LayoutBuilder tells us how wide the screen is right now
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth >= Breakpoints.tablet) {
-              return _buildWideLayout(context);
-            }
-            return _buildPhoneLayout(context);
+        // ListenableBuilder rebuilds when the view-model calls notifyListeners
+        child: ListenableBuilder(
+          listenable: _viewModel,
+          builder: (context, child) {
+            // LayoutBuilder tells us how wide the screen is right now
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth >= Breakpoints.tablet) {
+                  return _buildWideLayout(context);
+                }
+                return _buildPhoneLayout(context);
+              },
+            );
           },
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {}, // voice commands wired in Sprint 3
-        tooltip: 'Voice command',
-        child: const Icon(Icons.mic),
+      // Qiri on the far left, the voice button on the far right, same row
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: Padding(
+        padding: AppSpacing.horizontal(AppSpacing.md),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const QiriLauncher(),
+            FloatingActionButton(
+              onPressed: () {}, // voice commands wired in Sprint 3
+              tooltip: 'Voice command',
+              child: const Icon(Icons.mic),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -74,14 +123,17 @@ class HomeScreen extends StatelessWidget {
     return ListView(
       padding: AppSpacing.pagePadding,
       children: [
-        const DailyChallengeCard(),
+        DailyChallengeCard(todayScore: _viewModel.todayDailyScore),
         const SizedBox(height: AppSpacing.sm),
-        const StreakIndicator(days: 3),
+        StreakIndicator(days: _viewModel.streak),
         const SizedBox(height: AppSpacing.md),
         Text('Game modes', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: AppSpacing.sm),
         for (final mode in gameModes)
-          SizedBox(height: 140, child: GameModeCard(mode: mode)),
+          SizedBox(
+            height: 140,
+            child: GameModeCard(mode: mode, onReturn: _viewModel.load),
+          ),
         const SizedBox(height: AppSpacing.md),
         _buildEntryPoints(context),
       ],
@@ -100,9 +152,9 @@ class HomeScreen extends StatelessWidget {
             flex: 2,
             child: ListView(
               children: [
-                const DailyChallengeCard(),
+                DailyChallengeCard(todayScore: _viewModel.todayDailyScore),
                 const SizedBox(height: AppSpacing.sm),
-                const StreakIndicator(days: 3),
+                StreakIndicator(days: _viewModel.streak),
                 const SizedBox(height: AppSpacing.md),
                 _buildEntryPoints(context),
               ],
@@ -115,7 +167,8 @@ class HomeScreen extends StatelessWidget {
               crossAxisCount: 2,
               childAspectRatio: 1.4,
               children: [
-                for (final mode in gameModes) GameModeCard(mode: mode),
+                for (final mode in gameModes)
+                  GameModeCard(mode: mode, onReturn: _viewModel.load),
               ],
             ),
           ),

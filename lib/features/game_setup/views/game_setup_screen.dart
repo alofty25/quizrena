@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/question_model.dart';
+import 'package:quizrena/data/repositories/difficulty_repository.dart';
+import 'package:quizrena/data/repositories/trivia_repository.dart';
 import 'package:quizrena/data/sample_data/sample_questions.dart';
 import 'package:quizrena/features/game_setup/models/game_mode.dart';
 import 'package:quizrena/features/game_setup/view_models/game_setup_view_model.dart';
@@ -25,7 +27,14 @@ class GameSetupScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
-      create: (_) => GameSetupViewModel(mode: mode),
+      create: (context) =>
+          GameSetupViewModel(
+              mode: mode,
+              repository: context.read<TriviaRepository?>(),
+              difficultyRepository: context.read<DifficultyRepository?>(),
+            )
+            ..loadCategories()
+            ..loadAdaptive(),
       child: const _GameSetupView(),
     );
   }
@@ -41,15 +50,31 @@ class _GameSetupView extends StatefulWidget {
 class _GameSetupViewState extends State<_GameSetupView> {
   final GlobalKey _playersKey = GlobalKey();
 
-  void _onStart(GameSetupViewModel vm) {
+  Future<void> _onStart(GameSetupViewModel vm) async {
     final config = vm.start();
     if (config == null) return;
 
-    final List<Question> questions = buildSampleQuestions(
-      count: config.questionCount,
-      category: config.category.name,
-      difficulty: config.difficulty.name,
-    );
+    // Real questions from the trivia repository; sample ones in tests that
+    // have no database
+    final List<Question> questions;
+    if (vm.repository == null) {
+      questions = buildSampleQuestions(
+        count: config.questionCount,
+        category: config.category.name,
+        difficulty: config.difficulty.name,
+      );
+    } else {
+      final List<Question>? loaded = await vm.loadQuestions(config);
+      if (!mounted) return;
+      if (loaded == null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(vm.error ?? 'Try again')));
+        return;
+      }
+      questions = loaded;
+    }
+
     final GameViewModel? gameViewModel = Provider.of<GameViewModel?>(
       context,
       listen: false,
@@ -91,6 +116,13 @@ class _GameSetupViewState extends State<_GameSetupView> {
 
     final categorySection = SetupSection(
       title: 'Category',
+      trailing: vm.isOffline
+          ? Chip(
+              avatar: const Icon(Icons.cloud_off),
+              label: const Text('Offline'),
+              visualDensity: VisualDensity.compact,
+            )
+          : null,
       child: CategoryPicker(
         categories: vm.categories,
         selected: vm.category,
@@ -100,9 +132,26 @@ class _GameSetupViewState extends State<_GameSetupView> {
 
     final difficultySection = SetupSection(
       title: 'Difficulty',
-      child: DifficultySelector(
-        selected: vm.difficulty,
-        onChanged: vm.selectDifficulty,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (vm.canAdapt)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.auto_graph),
+              title: const Text('Adaptive'),
+              subtitle: Text(
+                vm.adaptiveReason ?? 'Pick from your recent rounds',
+              ),
+              value: vm.isAdaptive,
+              onChanged: vm.setAdaptive,
+            ),
+          DifficultySelector(
+            selected: vm.difficulty,
+            onChanged: vm.selectDifficulty,
+            enabled: !vm.isAdaptive,
+          ),
+        ],
       ),
     );
 
@@ -123,8 +172,13 @@ class _GameSetupViewState extends State<_GameSetupView> {
         : null;
 
     final startButton = FilledButton.icon(
-      onPressed: () => _onStart(vm),
-      icon: const Icon(Icons.play_arrow_rounded),
+      onPressed: vm.isLoading ? null : () => _onStart(vm),
+      icon: vm.isLoading
+          ? const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.play_arrow_rounded),
       label: const Text('Start'),
     );
 

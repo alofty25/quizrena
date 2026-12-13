@@ -17,6 +17,7 @@ class MatchAnswerRecord {
     required this.timeTakenSeconds,
     required this.pointsEarned,
     required this.wasSkipped,
+    this.usedFiftyFifty = false,
   });
 
   /// Identifier of the answered question (matches `Question.id`).
@@ -43,6 +44,12 @@ class MatchAnswerRecord {
 
   /// Whether the player consumed the Skip lifeline on this question.
   final bool wasSkipped;
+
+  /// Whether the player activated the 50/50 lifeline on this question.
+  final bool usedFiftyFifty;
+
+  /// Whether any lifeline (50/50 or Skip) was used on this question.
+  bool get usedAnyLifeline => usedFiftyFifty || wasSkipped;
 
   /// Whether the question ended because the countdown reached `0`.
   bool get wasTimedOut => !wasSkipped && chosenAnswer == null;
@@ -81,7 +88,8 @@ class MatchAnswerRecord {
         other.isCorrect == isCorrect &&
         other.timeTakenSeconds == timeTakenSeconds &&
         other.pointsEarned == pointsEarned &&
-        other.wasSkipped == wasSkipped;
+        other.wasSkipped == wasSkipped &&
+        other.usedFiftyFifty == usedFiftyFifty;
   }
 
   @override
@@ -93,6 +101,7 @@ class MatchAnswerRecord {
     timeTakenSeconds,
     pointsEarned,
     wasSkipped,
+    usedFiftyFifty,
   );
 
   @override
@@ -100,6 +109,6 @@ class MatchAnswerRecord {
     return 'MatchAnswerRecord(q#$questionNumber, id: $questionId, '
         'chosen: $chosenAnswer, correct: $isCorrect, '
         'time: ${timeTakenSeconds}s, points: $pointsEarned, '
-        'skipped: $wasSkipped)';
+        'skipped: $wasSkipped, fiftyFifty: $usedFiftyFifty)';
   }
 }

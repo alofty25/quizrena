@@ -46,12 +46,15 @@ Actions `submitAnswer`, `handleTimeout`, `useFiftyFifty`, and `skipQuestion` are
 
 ---
 
-## 2. Lifelines (Per Game Session)
+## 2. Lifelines (Per Game Session, Per Player)
 
-| Lifeline | Uses per Game | Valid State | Effect |
+| Lifeline | Uses per Game per Player | Valid State | Effect |
 | --- | --- | --- | --- |
-| **50/50** (`useFiftyFifty`) | 1 | `playing` (current question has >= 2 wrong options) | Removes **2 wrong options**, keeping the correct answer and 1 wrong option in their original shuffled order. Submitting a removed option or using 50/50 a second time throws `GameStateException`. |
-| **Skip** (`skipQuestion`) | 1 | `playing` | Records `MatchAnswerRecord` with `chosenAnswer = null`, `isCorrect = false`, `wasSkipped = true`, `pointsEarned = 0`; resets `currentStreak` to `0`; advances to the next question (or `finished` on the last question). Using Skip a second time throws `GameStateException`. |
+| **50/50** (`useFiftyFifty`) | 1 | `playing` (current question has >= 2 wrong options) | Removes **2 wrong options**, keeping the correct answer and 1 wrong option in their original shuffled order. Records `usedFiftyFifty = true` on that question's `MatchAnswerRecord` and marks `used_fifty_fifty = 1` for the active player (`match_participants`). Submitting a removed option or using 50/50 a second time throws `GameStateException`. |
+| **Skip** (`skipQuestion`) | 1 | `playing` | Records `MatchAnswerRecord` with `chosenAnswer = null`, `isCorrect = false`, `wasSkipped = true`, `pointsEarned = 0` (and `usedFiftyFifty = true` if 50/50 was also used on that question) and marks `used_skip = 1` for the active player (`match_participants`); resets `currentStreak` to `0`; advances to the next question (or `finished` on the last question). Using Skip a second time throws `GameStateException`. |
+
+- **Per-player isolation:** In multi-player modes (`playerCount > 1`), each player seat tracks its own `isFiftyFiftyAvailable` and `isSkipAvailable` flags independently via `setActivePlayer(playerIndex)` and serializes to `match_participants.used_fifty_fifty` / `used_skip` via `participantLifelinesDbMap()`.
+- **Rotation safety:** Both eliminated options and disabled lifeline buttons live in `GameViewModel` (`eliminatedOptions`, `isFiftyFiftyAvailable`, `isSkipAvailable`), so rotating the device preserves them.
 
 ---
 

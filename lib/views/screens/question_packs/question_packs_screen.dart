@@ -1,8 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
+import 'package:quizrena/data/models/question_model.dart';
 import 'package:quizrena/data/models/question_pack.dart';
+import 'package:quizrena/data/sample_data/sample_questions.dart';
+import 'package:quizrena/routes/app_router.dart';
+import 'package:quizrena/routes/app_routes.dart';
+import 'package:quizrena/routes/route_guards.dart';
+import 'package:quizrena/viewmodels/game_viewmodel.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
 import 'package:quizrena/views/screens/question_packs/pack_draft.dart';
 import 'package:quizrena/views/screens/question_packs/sample_packs.dart';
@@ -69,15 +76,24 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
       _toast('Add at least one question to play');
       return;
     }
-    final first = _draft.questions.first;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => QuestionScreen(
-          questionText: first.text,
-          options: first.options,
-          correctIndex: first.correctIndex,
-        ),
-      ),
+    final List<Question> questions = questionsFromPack(
+      _draft.questions,
+      packName: _draft.name.text.trim(),
+    );
+    final GameViewModel? gameViewModel = Provider.of<GameViewModel?>(
+      context,
+      listen: false,
+    );
+    if (gameViewModel != null) {
+      gameViewModel.reset();
+      gameViewModel.startGame(questions: questions);
+    }
+
+    RouteGuards.navigateGuarded(
+      context,
+      AppRoutes.question,
+      arguments: QuestionRouteArgs(initialQuestions: questions),
+      fallbackBuilder: (_) => QuestionScreen(initialQuestions: questions),
     );
   }
 
@@ -141,7 +157,13 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
                   icon: const Icon(Icons.arrow_back),
                   tooltip: 'Back to packs',
                 )
-              : null,
+              : Navigator.of(context).canPop()
+              ? null
+              : IconButton(
+                  onPressed: () => AppRouter.goHome(context),
+                  icon: const Icon(Icons.home_outlined),
+                  tooltip: 'Back to Home',
+                ),
         ),
         body: SafeArea(child: wide ? _buildWideLayout() : _buildPhoneLayout()),
         floatingActionButtonLocation: wide

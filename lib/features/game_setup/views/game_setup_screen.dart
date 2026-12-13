@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
+import 'package:quizrena/data/models/question_model.dart';
 import 'package:quizrena/data/repositories/difficulty_repository.dart';
 import 'package:quizrena/data/repositories/trivia_repository.dart';
+import 'package:quizrena/data/sample_data/sample_questions.dart';
 import 'package:quizrena/features/game_setup/models/game_mode.dart';
 import 'package:quizrena/features/game_setup/view_models/game_setup_view_model.dart';
 import 'package:quizrena/features/game_setup/views/widgets/category_picker.dart';
@@ -11,6 +13,10 @@ import 'package:quizrena/features/game_setup/views/widgets/difficulty_selector.d
 import 'package:quizrena/features/game_setup/views/widgets/player_names_section.dart';
 import 'package:quizrena/features/game_setup/views/widgets/question_count_selector.dart';
 import 'package:quizrena/features/game_setup/views/widgets/setup_section.dart';
+import 'package:quizrena/routes/app_router.dart';
+import 'package:quizrena/routes/app_routes.dart';
+import 'package:quizrena/routes/route_guards.dart';
+import 'package:quizrena/viewmodels/game_viewmodel.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
 
 class GameSetupScreen extends StatelessWidget {
@@ -47,31 +53,51 @@ class _GameSetupViewState extends State<_GameSetupView> {
   Future<void> _onStart(GameSetupViewModel vm) async {
     final config = vm.start();
     if (config == null) return;
+
+    // Real questions from the trivia repository; sample ones in tests that
+    // have no database
+    final List<Question> questions;
     if (vm.repository == null) {
-      _openQuestions(const QuestionScreen());
-      return;
+      questions = buildSampleQuestions(
+        count: config.questionCount,
+        category: config.category.name,
+        difficulty: config.difficulty.name,
+      );
+    } else {
+      final List<Question>? loaded = await vm.loadQuestions(config);
+      if (!mounted) return;
+      if (loaded == null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(vm.error ?? 'Try again')));
+        return;
+      }
+      questions = loaded;
     }
 
-    final questions = await vm.loadQuestions(config);
-    if (!mounted) return;
-    if (questions == null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(vm.error ?? 'Try again')));
-      return;
-    }
-    final first = questions.first;
-    _openQuestions(
-      QuestionScreen(
-        questionText: first.question,
-        options: first.options,
-        correctIndex: first.correctOptionIndex,
-      ),
+    final GameViewModel? gameViewModel = Provider.of<GameViewModel?>(
+      context,
+      listen: false,
     );
-  }
+    if (gameViewModel != null) {
+      gameViewModel.reset();
+      gameViewModel.startGame(questions: questions);
+    }
 
-  void _openQuestions(Widget screen) {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+    final String playerName = config.playerNames.isNotEmpty
+        ? config.playerNames.first
+        : 'Player 1';
+
+    RouteGuards.navigateGuarded(
+      context,
+      AppRoutes.question,
+      arguments: QuestionRouteArgs(
+        playerName: playerName,
+        initialQuestions: questions,
+      ),
+      fallbackBuilder: (_) =>
+          QuestionScreen(playerName: playerName, initialQuestions: questions),
+    );
   }
 
   List<Widget> _spaced(List<Widget> items, double gap) {
@@ -156,8 +182,19 @@ class _GameSetupViewState extends State<_GameSetupView> {
       label: const Text('Start'),
     );
 
+    final bool canPop = Navigator.of(context).canPop();
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Game Setup')),
+      appBar: AppBar(
+        title: const Text('Game Setup'),
+        leading: canPop
+            ? null
+            : IconButton(
+                tooltip: 'Back to Home',
+                icon: const Icon(Icons.home_outlined),
+                onPressed: () => AppRouter.goHome(context),
+              ),
+      ),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {

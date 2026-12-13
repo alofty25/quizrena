@@ -173,61 +173,123 @@ void main() {
   });
 
   group('GameEngine - lifelines', () {
-    test(
-      '50/50 always leaves correct answer + 1 wrong option and blocks reuse',
-      () {
-        for (int seed = 0; seed < 10; seed++) {
-          final GameEngine engine = GameEngine(random: Random(seed));
-          final Question q1 = _makeQuestion(1, seed: seed);
-          final Question q2 = _makeQuestion(2, seed: seed);
-          engine.start(questions: <Question>[q1, q2]);
+    test('50/50 always leaves correct answer + 1 wrong option over 150 random runs and blocks reuse', () {
+      for (int seed = 0; seed < 150; seed++) {
+        final GameEngine engine = GameEngine(random: Random(seed));
+        final Question q1 = _makeQuestion(1, seed: seed);
+        final Question q2 = _makeQuestion(2, seed: seed);
+        engine.start(questions: <Question>[q1, q2]);
 
-          expect(engine.isFiftyFiftyAvailable, isTrue);
-          expect(engine.visibleOptions, orderedEquals(q1.options));
+        expect(engine.isFiftyFiftyAvailable, isTrue);
+        expect(engine.hasUsedFiftyFifty, isFalse);
+        expect(engine.visibleOptions, orderedEquals(q1.options));
 
-          final List<String> remaining = engine.useFiftyFifty();
-          expect(engine.isFiftyFiftyAvailable, isFalse);
-          expect(remaining.length, 2);
-          expect(remaining, contains(q1.correctAnswer));
-          expect(
-            remaining.where((String o) => o != q1.correctAnswer).length,
-            1,
-          );
-          expect(engine.eliminatedOptions.length, 2);
-          expect(engine.eliminatedOptions, isNot(contains(q1.correctAnswer)));
+        final List<String> remaining = engine.useFiftyFifty();
+        expect(engine.isFiftyFiftyAvailable, isFalse);
+        expect(engine.hasUsedFiftyFifty, isTrue);
+        expect(remaining.length, 2);
+        expect(remaining, contains(q1.correctAnswer));
+        expect(remaining.where((String o) => o != q1.correctAnswer).length, 1);
+        expect(engine.eliminatedOptions.length, 2);
+        expect(engine.eliminatedOptions, isNot(contains(q1.correctAnswer)));
+        expect(
+          engine.eliminatedOptions.every(q1.incorrectAnswers.contains),
+          isTrue,
+        );
 
-          // Preserves original pre-shuffled relative order.
-          final List<String> expectedOrder = q1.options
-              .where((String o) => remaining.contains(o))
-              .toList();
-          expect(remaining, orderedEquals(expectedOrder));
+        // Preserves original pre-shuffled relative order.
+        final List<String> expectedOrder = q1.options
+            .where((String o) => remaining.contains(o))
+            .toList();
+        expect(remaining, orderedEquals(expectedOrder));
 
-          // Submitting an eliminated option is rejected without mutating state.
-          final String removed = engine.eliminatedOptions.first;
-          expect(
-            () => engine.submitAnswer(removed, remainingSeconds: 10),
-            throwsA(isA<GameStateException>()),
-          );
-          expect(engine.currentIndex, 0);
+        // Submitting an eliminated option is rejected without mutating state.
+        final String removed = engine.eliminatedOptions.first;
+        expect(
+          () => engine.submitAnswer(removed, remainingSeconds: 10),
+          throwsA(isA<GameStateException>()),
+        );
+        expect(engine.currentIndex, 0);
 
-          // Second 50/50 use in the same game is rejected.
-          expect(
-            () => engine.useFiftyFifty(),
-            throwsA(isA<GameStateException>()),
-          );
+        // Second 50/50 use in the same game is rejected.
+        expect(
+          () => engine.useFiftyFifty(),
+          throwsA(isA<GameStateException>()),
+        );
 
-          // Next question restores all options while keeping 50/50 unavailable.
-          engine.submitAnswer(q1.correctAnswer, remainingSeconds: 10);
-          expect(engine.currentIndex, 1);
-          expect(engine.visibleOptions, orderedEquals(q2.options));
-          expect(engine.isFiftyFiftyAvailable, isFalse);
-          expect(
-            () => engine.useFiftyFifty(),
-            throwsA(isA<GameStateException>()),
-          );
-        }
-      },
-    );
+        // Answer record captures usedFiftyFifty on Q1, then resets for Q2.
+        final MatchAnswerRecord firstRecord = engine.submitAnswer(
+          q1.correctAnswer,
+          remainingSeconds: 10,
+        );
+        expect(firstRecord.usedFiftyFifty, isTrue);
+        expect(firstRecord.usedAnyLifeline, isTrue);
+
+        expect(engine.currentIndex, 1);
+        expect(engine.visibleOptions, orderedEquals(q2.options));
+        expect(engine.isFiftyFiftyAvailable, isFalse);
+        expect(
+          () => engine.useFiftyFifty(),
+          throwsA(isA<GameStateException>()),
+        );
+
+        final MatchAnswerRecord secondRecord = engine.submitAnswer(
+          q2.correctAnswer,
+          remainingSeconds: 10,
+        );
+        expect(secondRecord.usedFiftyFifty, isFalse);
+        expect(secondRecord.usedAnyLifeline, isFalse);
+      }
+    });
+
+    test('per-player lifelines isolate 50/50 and Skip between players and map to DB flags', () {
+      final GameEngine engine = GameEngine(random: Random(9));
+      final List<Question> questions = <Question>[
+        _makeQuestion(1),
+        _makeQuestion(2),
+        _makeQuestion(3),
+        _makeQuestion(4),
+      ];
+      engine.start(questions: questions, playerCount: 2);
+
+      expect(engine.playerCount, 2);
+      expect(engine.activePlayerIndex, 0);
+      expect(engine.isFiftyFiftyAvailableFor(0), isTrue);
+      expect(engine.isFiftyFiftyAvailableFor(1), isTrue);
+      expect(engine.isSkipAvailableFor(0), isTrue);
+      expect(engine.isSkipAvailableFor(1), isTrue);
+
+      // Player 0 uses both 50/50 and Skip.
+      engine.useFiftyFifty();
+      final MatchAnswerRecord p0Skip = engine.skipQuestion(
+        remainingSeconds: 12,
+      );
+      expect(p0Skip.usedFiftyFifty, isTrue);
+      expect(p0Skip.wasSkipped, isTrue);
+      expect(engine.isFiftyFiftyAvailableFor(0), isFalse);
+      expect(engine.isSkipAvailableFor(0), isFalse);
+      expect(engine.participantLifelinesDbMap(0), <String, Object?>{
+        'used_fifty_fifty': 1,
+        'used_skip': 1,
+      });
+
+      // Switch to Player 1: both lifelines remain available.
+      engine.setActivePlayer(1);
+      expect(engine.isFiftyFiftyAvailable, isTrue);
+      expect(engine.isSkipAvailable, isTrue);
+      expect(engine.participantLifelinesDbMap(1), <String, Object?>{
+        'used_fifty_fifty': 0,
+        'used_skip': 0,
+      });
+
+      engine.useFiftyFifty();
+      expect(engine.isFiftyFiftyAvailableFor(1), isFalse);
+      expect(engine.isSkipAvailableFor(1), isTrue);
+      expect(engine.participantLifelinesDbMap(1), <String, Object?>{
+        'used_fifty_fifty': 1,
+        'used_skip': 0,
+      });
+    });
 
     test('50/50 rejects boolean question without consuming lifeline', () {
       final GameEngine engine = GameEngine(random: Random(1));

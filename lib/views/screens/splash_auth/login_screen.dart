@@ -4,13 +4,28 @@ import 'package:provider/provider.dart';
 import 'package:quizrena/core/services/auth_session.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/core/validators/auth_validators.dart';
+import 'package:quizrena/routes/app_routes.dart';
+import 'package:quizrena/viewmodels/auth_session_viewmodel.dart';
 import 'package:quizrena/views/screens/home/home_screen.dart';
 import 'package:quizrena/views/screens/splash_auth/forgot_password_screen.dart';
 import 'package:quizrena/views/screens/splash_auth/register_screen.dart';
 import 'package:quizrena/views/widgets/auth_layout.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({
+    super.key,
+    this.redirectRoute,
+    this.redirectArguments,
+    this.showBack = false,
+  });
+
+  /// Optional guarded route to open immediately after a successful sign-in.
+  final String? redirectRoute;
+  final Object? redirectArguments;
+
+  /// Shows a back button when opened from an existing screen (e.g., guest
+  /// sign-in prompt).
+  final bool showBack;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -23,19 +38,29 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _hidePassword = true;
   bool _busy = false;
 
+  bool get _hasNamedRoutes =>
+      context.findAncestorWidgetOfExactType<MaterialApp>()?.onGenerateRoute !=
+      null;
+
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _busy = true);
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-      );
+      final UserCredential credential = await FirebaseAuth.instance
+          .signInWithEmailAndPassword(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          );
       if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const HomeScreen()),
+      final AuthSessionViewModel? authSession =
+          Provider.of<AuthSessionViewModel?>(context, listen: false);
+      authSession?.markAuthenticated(
+        displayName:
+            credential.user?.displayName ??
+            credential.user?.email ??
+            _emailController.text.trim(),
       );
+      _navigateAfterAuth();
     } on FirebaseAuthException catch (e) {
       debugPrint('Firebase Auth error: ${e.code} — ${e.message}');
       if (mounted) {
@@ -45,6 +70,29 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _navigateAfterAuth() {
+    final NavigatorState navigator = Navigator.of(context);
+    if (!_hasNamedRoutes) {
+      navigator.pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+      );
+      return;
+    }
+
+    navigator.pushNamedAndRemoveUntil<void>(
+      AppRoutes.home,
+      (Route<dynamic> _) => false,
+    );
+
+    final String? target = widget.redirectRoute;
+    if (target != null &&
+        target != AppRoutes.home &&
+        target != AppRoutes.login &&
+        target != AppRoutes.splash) {
+      navigator.pushNamed<void>(target, arguments: widget.redirectArguments);
     }
   }
 
@@ -63,15 +111,53 @@ class _LoginScreenState extends State<LoginScreen> {
       debugPrint('Sign out failed: $error');
     }
     if (!mounted) return;
+
+    final AuthSessionViewModel? authSession =
+        Provider.of<AuthSessionViewModel?>(context, listen: false);
+    authSession?.continueAsGuest();
+
+    if (_hasNamedRoutes) {
+      Navigator.of(context).pushNamedAndRemoveUntil<void>(
+        AppRoutes.home,
+        (Route<dynamic> _) => false,
+      );
+      return;
+    }
+
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
     );
   }
 
+  void _openForgotPassword() {
+    if (_hasNamedRoutes) {
+      Navigator.of(context).pushNamed<void>(AppRoutes.forgotPassword);
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const ForgotPasswordScreen()),
+    );
+  }
+
+  void _openRegister() {
+    if (_hasNamedRoutes) {
+      Navigator.of(context).pushNamed<void>(AppRoutes.register);
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const RegisterScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final bool canGoBack = widget.showBack && Navigator.of(context).canPop();
+
     return AuthLayout(
       title: 'Welcome back',
+      showBack: canGoBack,
       form: Form(
         key: _formKey,
         child: Column(
@@ -110,14 +196,7 @@ class _LoginScreenState extends State<LoginScreen> {
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const ForgotPasswordScreen(),
-                    ),
-                  );
-                },
+                onPressed: _openForgotPassword,
                 child: const Text('Forgot password?'),
               ),
             ),
@@ -127,17 +206,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   ? const CircularProgressIndicator()
                   : const Text('Log in'),
             ),
-
             const SizedBox(height: AppSpacing.sm),
             OutlinedButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const RegisterScreen(),
-                  ),
-                );
-              },
+              onPressed: _openRegister,
               child: const Text('Create an account'),
             ),
             TextButton(

@@ -161,11 +161,45 @@ class GameViewModel extends ChangeNotifier {
   double get accuracy =>
       answerRecords.isEmpty ? 0.0 : correctCount / answerRecords.length;
 
-  /// Whether the once-per-game 50/50 lifeline is available.
+  /// Number of players in this session (`1` for solo, `2`..`4` for
+  /// pass-and-play).
+  int get playerCount => _engine.playerCount;
+
+  /// Zero-based seat index of the currently active player.
+  int get activePlayerIndex => _engine.activePlayerIndex;
+
+  /// Whether the once-per-game 50/50 lifeline is available for the active
+  /// player.
   bool get isFiftyFiftyAvailable => _engine.isFiftyFiftyAvailable;
 
-  /// Whether the once-per-game Skip lifeline is available.
+  /// Whether the once-per-game Skip lifeline is available for the active
+  /// player.
   bool get isSkipAvailable => _engine.isSkipAvailable;
+
+  /// Whether the active player has already used 50/50 in this game.
+  bool get hasUsedFiftyFifty => _engine.hasUsedFiftyFifty;
+
+  /// Whether the active player has already used Skip in this game.
+  bool get hasUsedSkip => _engine.hasUsedSkip;
+
+  /// Whether the 50/50 lifeline is available for [playerIndex].
+  bool isFiftyFiftyAvailableFor(int playerIndex) =>
+      _engine.isFiftyFiftyAvailableFor(playerIndex);
+
+  /// Whether the Skip lifeline is available for [playerIndex].
+  bool isSkipAvailableFor(int playerIndex) =>
+      _engine.isSkipAvailableFor(playerIndex);
+
+  /// Serializes lifeline usage flags for [playerIndex] matching
+  /// `match_participants.used_fifty_fifty` and `used_skip`.
+  Map<String, Object?> participantLifelinesDbMap([int? playerIndex]) =>
+      _engine.participantLifelinesDbMap(playerIndex);
+
+  /// Switches the active player seat while playing (Pass & Play).
+  void setActivePlayer(int playerIndex) {
+    _engine.setActivePlayer(playerIndex);
+    notifyListeners();
+  }
 
   /// Ordered, unmodifiable per-question answer records for Results & Review.
   List<MatchAnswerRecord> get answerRecords => _engine.answerRecords;
@@ -180,8 +214,13 @@ class GameViewModel extends ChangeNotifier {
   void startGame({
     required List<Question> questions,
     int secondsPerQuestion = GameEngine.defaultSecondsPerQuestion,
+    int playerCount = 1,
   }) {
-    _engine.start(questions: questions, secondsPerQuestion: secondsPerQuestion);
+    _engine.start(
+      questions: questions,
+      secondsPerQuestion: secondsPerQuestion,
+      playerCount: playerCount,
+    );
     _selectedOption = null;
     _resetQuestionClock();
     _startTimerIfEnabled();

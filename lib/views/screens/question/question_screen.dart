@@ -1,15 +1,20 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:quizrena/core/game/game_state.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/services/microphone_permission_service.dart';
 import 'package:quizrena/core/services/speech_recognition_service.dart';
 import 'package:quizrena/core/services/tts_service.dart';
 import 'package:quizrena/core/services/voice_answer_parser.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
+import 'package:quizrena/data/models/match_answer_record.dart';
 import 'package:quizrena/data/models/question_model.dart';
+import 'package:quizrena/data/sample_data/sample_questions.dart';
+import 'package:quizrena/routes/app_router.dart';
+import 'package:quizrena/routes/app_routes.dart';
+import 'package:quizrena/viewmodels/game_viewmodel.dart';
 import 'package:quizrena/viewmodels/settings_viewmodel.dart';
 import 'package:quizrena/views/screens/question/widgets/answer_option.dart';
 import 'package:quizrena/views/screens/question/widgets/answer_options_layout.dart';
@@ -19,7 +24,7 @@ import 'package:quizrena/views/screens/question/widgets/question_card.dart';
 import 'package:quizrena/views/screens/question/widgets/question_header.dart';
 import 'package:quizrena/views/screens/question/widgets/voice_status_banner.dart';
 import 'package:quizrena/views/screens/results/results_screen.dart';
-import 'package:quizrena/views/screens/results/sample_results.dart';
+import 'package:quizrena/views/widgets/game_lifecycle_observer.dart';
 
 const String _sampleQuestion =
     'Which planet in the solar system has the most confirmed moons?';
@@ -30,7 +35,10 @@ const List<String> _sampleOptions = <String>[
   'Neptune',
 ];
 
-/// Question screen (screen 4): the screen players spend most of their time on.
+/// Question screen (screen 4): displays the active question from
+/// [GameViewModel], wires the rotation-safe countdown timer and app-lifecycle
+/// pause/resume observer, handles option selection/submission and lifelines,
+/// and transitions to [ResultsScreen] when the match finishes.
 ///
 /// Reads the active question and its options (`A … B … C … D …`) aloud via
 /// [TtsService] when auto-read is enabled, stops immediately when the player
@@ -39,6 +47,8 @@ const List<String> _sampleOptions = <String>[
 class QuestionScreen extends StatefulWidget {
   const QuestionScreen({
     super.key,
+    this.playerName = 'Player 1',
+    this.initialQuestions,
     this.questionText = _sampleQuestion,
     this.options = _sampleOptions,
     this.correctIndex = 1,
@@ -49,9 +59,13 @@ class QuestionScreen extends StatefulWidget {
     this.permissionService,
   });
 
+  final String playerName;
+  final List<Question>? initialQuestions;
   final String questionText;
   final List<String> options;
   final int correctIndex;
+
+  /// Single question to play when no [initialQuestions] are given.
   final Question? question;
   final TtsService? ttsService;
   final bool? autoReadEnabled;
@@ -76,11 +90,11 @@ class _QuestionScreenState extends State<QuestionScreen>
   static const String _notUnderstoodMessage =
       'Didn\'t catch that. Say "A", "option B", or the answer text.';
 
-  int? _selected;
-  bool _revealed = false;
-  bool _fiftyFiftyUsed = false;
-  bool _skipUsed = false;
-  final Set<int> _eliminated = <int>{};
+  GameViewModel? _ownedViewModel;
+  late final GameViewModel _viewModel;
+  int _lastObservedRecordCount = 0;
+  bool _navigatedToResults = false;
+  bool _showingLeaveDialog = false;
 
   TtsService? _ttsService;
   SpeechRecognitionService? _speechService;
@@ -89,6 +103,11 @@ class _QuestionScreenState extends State<QuestionScreen>
   bool _autoReadEnabled = true;
   bool _hasInitializedSpeech = false;
 
+  /// Question last handed to text-to-speech, so a rotation does not read it
+  /// again but a new question is read.
+  Question? _readQuestion;
+  int _readIndex = -1;
+
   bool _isListening = false;
   bool _userCancelledListening = false;
   bool _handledVoiceResult = false;
@@ -96,18 +115,57 @@ class _QuestionScreenState extends State<QuestionScreen>
   String? _voiceFeedback;
   bool _canRetryVoice = false;
 
-  String get _activeQuestionText =>
-      widget.question?.question ?? widget.questionText;
-
-  List<String> get _activeOptions => widget.question?.options ?? widget.options;
-
-  int get _activeCorrectIndex =>
-      widget.question?.correctOptionIndex ?? widget.correctIndex;
+  List<String> get _activeOptions =>
+      _viewModel.currentQuestion?.options ?? const <String>[];
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final GameViewModel? provided = Provider.of<GameViewModel?>(
+      context,
+      listen: false,
+    );
+    if (provided != null) {
+      _viewModel = provided;
+    } else {
+      _ownedViewModel = GameViewModel(enableAutoTimer: false);
+      _viewModel = _ownedViewModel!;
+    }
+
+    if (_viewModel.state != GameState.playing) {
+      if (_ownedViewModel != null) {
+        _startFallbackGame();
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _viewModel.state != GameState.playing) {
+            _startFallbackGame();
+          }
+        });
+      }
+    }
+
+    _lastObservedRecordCount = _viewModel.answerRecords.length;
+    _viewModel.addListener(_onViewModelChanged);
+  }
+
+  void _startFallbackGame() {
+    final List<Question> questions =
+        widget.initialQuestions != null && widget.initialQuestions!.isNotEmpty
+        ? widget.initialQuestions!
+        : widget.question != null
+        ? <Question>[widget.question!]
+        : <Question>[
+            buildInlineQuestion(
+              questionText: widget.questionText,
+              options: widget.options,
+              correctIndex: widget.correctIndex,
+            ),
+          ];
+    if (_viewModel.state == GameState.finished) {
+      _viewModel.reset();
+    }
+    _viewModel.startGame(questions: questions);
   }
 
   @override
@@ -134,18 +192,13 @@ class _QuestionScreenState extends State<QuestionScreen>
 
     if (!_hasInitializedSpeech) {
       _hasInitializedSpeech = true;
-      _scheduleSpeakIfEnabled();
+      _syncQuestionSpeech();
     }
   }
 
   @override
   void didUpdateWidget(covariant QuestionScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final String oldQuestion =
-        oldWidget.question?.question ?? oldWidget.questionText;
-    final List<String> oldOptions =
-        oldWidget.question?.options ?? oldWidget.options;
-
     if (oldWidget.ttsService != widget.ttsService) {
       _ttsService = widget.ttsService ?? _readOptional<TtsService>(context);
     }
@@ -168,17 +221,10 @@ class _QuestionScreenState extends State<QuestionScreen>
       }
     }
 
-    if (oldQuestion != _activeQuestionText ||
-        !listEquals(oldOptions, _activeOptions)) {
-      _selected = null;
-      _revealed = false;
-      _fiftyFiftyUsed = false;
-      _skipUsed = false;
-      _eliminated.clear();
-      _clearVoiceState();
-      _cancelListening();
-      _stopSpeaking();
-      _scheduleSpeakIfEnabled();
+    // A screen that runs its own game restarts it when given a new question
+    if (_ownedViewModel != null && oldWidget.question != widget.question) {
+      _viewModel.reset();
+      _startFallbackGame();
     }
   }
 
@@ -203,7 +249,35 @@ class _QuestionScreenState extends State<QuestionScreen>
     WidgetsBinding.instance.removeObserver(this);
     _stopSpeaking();
     _cancelListening();
+    _viewModel.removeListener(_onViewModelChanged);
+    _ownedViewModel?.dispose();
     super.dispose();
+  }
+
+  /// Stops the old question's reading and voice input, and reads the new
+  /// question, whenever the active question changes.
+  void _syncQuestionSpeech() {
+    final Question? question = _viewModel.state == GameState.playing
+        ? _viewModel.currentQuestion
+        : null;
+    if (identical(question, _readQuestion) &&
+        _viewModel.currentIndex == _readIndex) {
+      return;
+    }
+    final bool hadQuestion = _readQuestion != null;
+    _readQuestion = question;
+    _readIndex = _viewModel.currentIndex;
+
+    if (hadQuestion) {
+      _stopSpeaking();
+      if (_isListening) {
+        _cancelListening();
+      }
+      _clearVoiceState();
+    }
+    if (question != null) {
+      _scheduleSpeakIfEnabled();
+    }
   }
 
   void _scheduleSpeakIfEnabled() {
@@ -211,7 +285,10 @@ class _QuestionScreenState extends State<QuestionScreen>
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_autoReadEnabled || _selected != null || _revealed) {
+      if (!mounted ||
+          !_autoReadEnabled ||
+          _viewModel.state != GameState.playing ||
+          _viewModel.selectedOption != null) {
         return;
       }
       _speakCurrentQuestion();
@@ -224,7 +301,7 @@ class _QuestionScreenState extends State<QuestionScreen>
       return;
     }
     final String prompt = QuestionSpeechFormatter.format(
-      question: _activeQuestionText,
+      question: _viewModel.currentQuestion?.question ?? '',
       options: _activeOptions,
     );
     if (prompt.isNotEmpty) {
@@ -240,7 +317,7 @@ class _QuestionScreenState extends State<QuestionScreen>
   }
 
   Future<void> _onMicTap() async {
-    if (_revealed) {
+    if (_viewModel.state != GameState.playing) {
       return;
     }
     if (_isListening) {
@@ -403,10 +480,14 @@ class _QuestionScreenState extends State<QuestionScreen>
       transcript.words,
       ...transcript.alternates,
     ];
+    final List<String> options = _activeOptions;
     final VoiceAnswerMatch? match = VoiceAnswerParser.parseWithAlternates(
       candidates,
-      _activeOptions,
-      eliminatedIndices: _eliminated,
+      options,
+      eliminatedIndices: <int>{
+        for (int i = 0; i < options.length; i++)
+          if (_viewModel.eliminatedOptions.contains(options[i])) i,
+      },
     );
 
     setState(() {
@@ -416,7 +497,7 @@ class _QuestionScreenState extends State<QuestionScreen>
 
     if (match != null) {
       _clearVoiceState();
-      _onOptionTap(match.index);
+      _onOptionTap(options[match.index]);
       return;
     }
 
@@ -482,194 +563,360 @@ class _QuestionScreenState extends State<QuestionScreen>
     });
   }
 
-  AnswerState _stateFor(int index) {
-    if (_eliminated.contains(index)) {
+  void _onViewModelChanged() {
+    if (!mounted) return;
+    _syncQuestionSpeech();
+
+    final int recordCount = _viewModel.answerRecords.length;
+    if (_viewModel.state == GameState.finished) {
+      _lastObservedRecordCount = recordCount;
+      _openResults();
+      return;
+    }
+
+    if (recordCount < _lastObservedRecordCount) {
+      _lastObservedRecordCount = recordCount;
+      return;
+    }
+
+    if (recordCount > _lastObservedRecordCount) {
+      _lastObservedRecordCount = recordCount;
+      final MatchAnswerRecord last = _viewModel.answerRecords.last;
+      final String message = last.wasTimedOut
+          ? "Time's up! Correct answer: ${last.question.correctAnswer}"
+          : last.wasSkipped
+          ? 'Question skipped'
+          : last.isCorrect
+          ? 'Correct! +${last.pointsEarned} pts'
+          : 'Wrong — Correct answer: ${last.question.correctAnswer}';
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(message),
+            duration: const Duration(milliseconds: 1200),
+          ),
+        );
+    }
+  }
+
+  AnswerState _stateFor(String option) {
+    if (_viewModel.eliminatedOptions.contains(option)) {
       return AnswerState.eliminated;
     }
-    if (_revealed) {
-      if (index == _activeCorrectIndex) {
-        return AnswerState.correct;
-      }
-      if (index == _selected) {
-        return AnswerState.wrong;
-      }
-    }
-    if (index == _selected) {
+    if (_viewModel.selectedOption == option) {
       return AnswerState.selected;
     }
     return AnswerState.idle;
   }
 
-  // Shared answer selection handler used by both option taps and voice input.
-  // Placeholder flow: the first tap selects, tapping the selected answer
-  // again reveals it, and any tap after that starts over.
-  void _onOptionTap(int index) {
-    if (_eliminated.contains(index)) {
-      return;
-    }
-    if (!_revealed) {
-      _stopSpeaking();
-    }
+  // Shared answer handler for option taps and voice answers: the first
+  // choice selects, choosing the selected option again submits it.
+  void _onOptionTap(String option) {
+    if (_viewModel.state != GameState.playing) return;
+    if (_viewModel.eliminatedOptions.contains(option)) return;
+    _stopSpeaking();
     if (_isListening) {
       _cancelListening();
     }
     _clearVoiceState();
+    if (_viewModel.selectedOption == option) {
+      _submitSelectedAnswer();
+    } else {
+      _viewModel.selectOption(option);
+    }
+  }
 
-    setState(() {
-      if (_revealed) {
-        _selected = null;
-        _revealed = false;
-        _fiftyFiftyUsed = false;
-        _skipUsed = false;
-        _eliminated.clear();
-      } else if (_selected == index) {
-        _revealed = true;
-      } else {
-        _selected = index;
-      }
-    });
+  void _submitSelectedAnswer() {
+    if (_viewModel.state != GameState.playing ||
+        _viewModel.selectedOption == null) {
+      return;
+    }
+    _viewModel.submitSelectedAnswer();
+  }
+
+  void _useFiftyFifty() {
+    if (_viewModel.state != GameState.playing ||
+        !_viewModel.isFiftyFiftyAvailable) {
+      return;
+    }
+    _viewModel.useFiftyFifty();
+  }
+
+  void _useSkip() {
+    if (_viewModel.state != GameState.playing || !_viewModel.isSkipAvailable) {
+      return;
+    }
+    _stopSpeaking();
+    _cancelListening();
+    _clearVoiceState();
+    _viewModel.skipQuestion();
   }
 
   void _onClose() {
     _stopSpeaking();
     _cancelListening();
-    Navigator.of(context).maybePop();
+    if (_viewModel.state == GameState.playing) {
+      _confirmLeaveGame();
+      return;
+    }
+    _exitScreen();
   }
 
-  void _showResults() {
+  Future<void> _confirmLeaveGame() async {
+    if (_showingLeaveDialog || !mounted) return;
+    if (_viewModel.state != GameState.playing) {
+      _exitScreen();
+      return;
+    }
+
+    _showingLeaveDialog = true;
     _stopSpeaking();
     _cancelListening();
-    final records = buildSampleRecords();
+    final bool wasRunning = !_viewModel.isPaused;
+    if (wasRunning) {
+      _viewModel.pauseTimer();
+    }
+
+    final bool? leave = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          icon: const Icon(Icons.exit_to_app_rounded),
+          title: const Text('Leave game?'),
+          content: const Text('Your current match progress will be lost.'),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Keep playing'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Leave'),
+            ),
+          ],
+        );
+      },
+    );
+
+    _showingLeaveDialog = false;
+    if (!mounted) return;
+
+    if (leave == true) {
+      _viewModel.reset();
+      _exitScreen();
+    } else if (wasRunning && _viewModel.state == GameState.playing) {
+      _viewModel.resumeTimer();
+    }
+  }
+
+  void _exitScreen() {
+    final NavigatorState navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else {
+      AppRouter.goHome(context);
+    }
+  }
+
+  void _openResults() {
+    if (_navigatedToResults || !mounted) return;
+    _navigatedToResults = true;
+    _stopSpeaking();
+    _cancelListening();
+    final List<MatchAnswerRecord> records = List<MatchAnswerRecord>.from(
+      _viewModel.answerRecords,
+    );
+    final int score = _viewModel.score;
+    final int totalTime = _viewModel.totalTimeTaken;
+
+    final bool hasNamedRoutes =
+        context.findAncestorWidgetOfExactType<MaterialApp>()?.onGenerateRoute !=
+        null;
+
+    if (hasNamedRoutes) {
+      Navigator.of(context).pushReplacementNamed<void, void>(
+        AppRoutes.results,
+        arguments: ResultsRouteArgs(
+          records: records,
+          score: score,
+          totalTimeSeconds: totalTime,
+          playerName: widget.playerName,
+        ),
+      );
+      return;
+    }
+
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => ResultsScreen(
           records: records,
-          score: sampleScore(records),
-          totalTimeSeconds: sampleTotalTime(records),
+          score: score,
+          totalTimeSeconds: totalTime,
+          playerName: widget.playerName,
         ),
       ),
     );
   }
 
-  void _useFiftyFifty() {
-    setState(() {
-      _fiftyFiftyUsed = true;
-      _eliminated.addAll(
-        <int>[
-          for (int i = 0; i < _activeOptions.length; i++)
-            if (i != _activeCorrectIndex && i != _selected) i,
-        ].take(2),
-      );
-    });
-  }
-
-  void _useSkip() {
-    _stopSpeaking();
-    _cancelListening();
-    _clearVoiceState();
-    setState(() {
-      _skipUsed = true;
-      _selected = null;
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final int firstLabel = 'A'.codeUnitAt(0);
-    final List<String> options = _activeOptions;
 
-    return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            return Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: _maxContentWidth),
-                child: Column(
-                  children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.md,
-                        AppSpacing.sm,
-                        AppSpacing.md,
-                        0,
-                      ),
-                      child: QuestionHeader(
-                        playerName: 'Player 1',
-                        questionNumber: 3,
-                        totalQuestions: 10,
-                        score: 120,
-                        remainingSeconds: 18,
-                        totalSeconds: 30,
-                        onClose: _onClose,
-                      ),
-                    ),
-                    // Only this area scrolls, so the header and lifelines
-                    // stay visible and long text can never overflow.
-                    Expanded(
-                      child: SingleChildScrollView(
-                        padding: AppSpacing.pagePadding,
+    return GameLifecycleObserver(
+      viewModel: _viewModel,
+      child: ListenableBuilder(
+        listenable: _viewModel,
+        builder: (BuildContext context, _) {
+          final bool isFinished = _viewModel.state == GameState.finished;
+          final Question? activeQuestion =
+              _viewModel.currentQuestion ??
+              (_viewModel.answerRecords.isNotEmpty
+                  ? _viewModel.answerRecords.last.question
+                  : null);
+
+          if (activeQuestion == null) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+
+          final List<String> options = activeQuestion.options;
+          final int totalQuestions = _viewModel.questions.length;
+          final int questionNumber = isFinished
+              ? totalQuestions
+              : _viewModel.currentIndex + 1;
+          final bool canFiftyFifty =
+              !isFinished &&
+              _viewModel.isFiftyFiftyAvailable &&
+              activeQuestion.incorrectAnswers.length >= 2;
+          final bool canSkip = !isFinished && _viewModel.isSkipAvailable;
+
+          return PopScope(
+            canPop: isFinished,
+            onPopInvokedWithResult: (bool didPop, _) {
+              if (!didPop) {
+                _confirmLeaveGame();
+              }
+            },
+            child: Scaffold(
+              body: SafeArea(
+                child: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    return Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: _maxContentWidth,
+                        ),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
-                            QuestionCard(text: _activeQuestionText),
-                            const SizedBox(height: AppSpacing.md),
-                            AnswerOptionsLayout(
-                              twoColumns: QuestionScreen.useTwoColumns(
-                                constraints,
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                AppSpacing.md,
+                                AppSpacing.sm,
+                                AppSpacing.md,
+                                0,
                               ),
-                              children: <Widget>[
-                                for (int i = 0; i < options.length; i++)
-                                  AnswerOption(
-                                    label: String.fromCharCode(firstLabel + i),
-                                    text: options[i],
-                                    state: _stateFor(i),
-                                    onTap: () => _onOptionTap(i),
-                                  ),
-                              ],
+                              child: QuestionHeader(
+                                playerName: widget.playerName,
+                                questionNumber: questionNumber,
+                                totalQuestions: totalQuestions,
+                                score: _viewModel.score,
+                                remainingSeconds: _viewModel.remainingSeconds,
+                                totalSeconds: _viewModel.secondsPerQuestion,
+                                progress: _viewModel.remainingProgress,
+                                isPaused: _viewModel.isPaused,
+                                onClose: _onClose,
+                              ),
                             ),
-                            AnimatedSize(
-                              duration: const Duration(milliseconds: 300),
-                              curve: Curves.easeOutCubic,
-                              child: _revealed
-                                  ? Padding(
-                                      padding: const EdgeInsets.only(
-                                        top: AppSpacing.lg,
+                            // Only this area scrolls, so the header and lifelines
+                            // stay visible and long text can never overflow.
+                            Expanded(
+                              child: SingleChildScrollView(
+                                padding: AppSpacing.pagePadding,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: <Widget>[
+                                    QuestionCard(text: activeQuestion.question),
+                                    const SizedBox(height: AppSpacing.md),
+                                    AnswerOptionsLayout(
+                                      twoColumns: QuestionScreen.useTwoColumns(
+                                        constraints,
                                       ),
-                                      child: FilledButton.icon(
-                                        onPressed: _showResults,
-                                        icon: const Icon(Icons.emoji_events),
-                                        label: const Text('See results'),
+                                      children: <Widget>[
+                                        for (int i = 0; i < options.length; i++)
+                                          AnswerOption(
+                                            label: String.fromCharCode(
+                                              firstLabel + i,
+                                            ),
+                                            text: options[i],
+                                            state: _stateFor(options[i]),
+                                            onTap: isFinished
+                                                ? null
+                                                : () =>
+                                                      _onOptionTap(options[i]),
+                                          ),
+                                      ],
+                                    ),
+                                    AnimatedSize(
+                                      duration: const Duration(
+                                        milliseconds: 300,
                                       ),
-                                    )
-                                  : const SizedBox(width: double.infinity),
+                                      curve: Curves.easeOutCubic,
+                                      child:
+                                          !isFinished &&
+                                              _viewModel.selectedOption != null
+                                          ? Padding(
+                                              padding: const EdgeInsets.only(
+                                                top: AppSpacing.lg,
+                                              ),
+                                              child: FilledButton.icon(
+                                                onPressed:
+                                                    _submitSelectedAnswer,
+                                                icon: const Icon(
+                                                  Icons.check_rounded,
+                                                ),
+                                                label: const Text(
+                                                  'Submit answer',
+                                                ),
+                                              ),
+                                            )
+                                          : const SizedBox(
+                                              width: double.infinity,
+                                            ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            VoiceStatusBanner(
+                              isListening: _isListening,
+                              partialTranscript: _partialTranscript,
+                              feedbackMessage: _voiceFeedback,
+                              onStop: _stopListeningByUser,
+                              onRetry: _canRetryVoice ? _onMicTap : null,
+                              onDismiss: _clearVoiceState,
+                            ),
+                            LifelineBar(
+                              onFiftyFifty: canFiftyFifty
+                                  ? _useFiftyFifty
+                                  : null,
+                              onSkip: canSkip ? _useSkip : null,
+                              onMic: isFinished ? null : _onMicTap,
+                              isListening: _isListening,
                             ),
                           ],
                         ),
                       ),
-                    ),
-                    VoiceStatusBanner(
-                      isListening: _isListening,
-                      partialTranscript: _partialTranscript,
-                      feedbackMessage: _voiceFeedback,
-                      onStop: _stopListeningByUser,
-                      onRetry: _canRetryVoice ? _onMicTap : null,
-                      onDismiss: _clearVoiceState,
-                    ),
-                    LifelineBar(
-                      onFiftyFifty: _revealed || _fiftyFiftyUsed
-                          ? null
-                          : _useFiftyFifty,
-                      onSkip: _revealed || _skipUsed ? null : _useSkip,
-                      onMic: _revealed ? null : _onMicTap,
-                      isListening: _isListening,
-                    ),
-                  ],
+                    );
+                  },
                 ),
               ),
-            );
-          },
-        ),
+            ),
+          );
+        },
       ),
     );
   }

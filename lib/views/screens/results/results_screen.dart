@@ -1,7 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/match_answer_record.dart';
+import 'package:quizrena/data/models/question_model.dart';
+import 'package:quizrena/routes/app_router.dart';
+import 'package:quizrena/routes/app_routes.dart';
+import 'package:quizrena/routes/route_guards.dart';
+import 'package:quizrena/viewmodels/game_viewmodel.dart';
+import 'package:quizrena/views/screens/leaderboard_profile/leaderboard_profile_screen.dart';
+import 'package:quizrena/views/screens/question/question_screen.dart';
 import 'package:quizrena/views/screens/results/widgets/fireworks_overlay.dart';
 import 'package:quizrena/views/screens/results/widgets/player_ranking_list.dart';
 import 'package:quizrena/views/screens/results/widgets/results_actions.dart';
@@ -17,6 +25,8 @@ class ResultsScreen extends StatefulWidget {
     required this.score,
     required this.totalTimeSeconds,
     this.players,
+    this.playerName = 'Player 1',
+    this.onPlayAgain,
   });
 
   final List<MatchAnswerRecord> records;
@@ -25,6 +35,8 @@ class ResultsScreen extends StatefulWidget {
 
   // Only set in pass-and-play
   final List<PlayerScore>? players;
+  final String playerName;
+  final VoidCallback? onPlayAgain;
 
   @override
   State<ResultsScreen> createState() => _ResultsScreenState();
@@ -50,7 +62,16 @@ class _ResultsScreenState extends State<ResultsScreen> {
     return Stack(
       children: [
         Scaffold(
-          appBar: AppBar(title: const Text('Results')),
+          appBar: AppBar(
+            title: const Text('Results'),
+            leading: Navigator.of(context).canPop()
+                ? null
+                : IconButton(
+                    tooltip: 'Back to Home',
+                    icon: const Icon(Icons.home_outlined),
+                    onPressed: () => AppRouter.goHome(context),
+                  ),
+          ),
           body: SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -190,11 +211,68 @@ class _ResultsScreenState extends State<ResultsScreen> {
     );
   }
 
+  void _playAgain(BuildContext context) {
+    if (widget.onPlayAgain != null) {
+      widget.onPlayAgain!();
+      return;
+    }
+
+    final GameViewModel? gameViewModel = Provider.of<GameViewModel?>(
+      context,
+      listen: false,
+    );
+    final List<Question> questions =
+        gameViewModel != null && gameViewModel.questions.isNotEmpty
+        ? List<Question>.from(gameViewModel.questions)
+        : widget.records.map((MatchAnswerRecord r) => r.question).toList();
+
+    if (questions.isEmpty) return;
+
+    if (gameViewModel != null) {
+      final int secondsPerQuestion = gameViewModel.secondsPerQuestion;
+      gameViewModel.reset();
+      gameViewModel.startGame(
+        questions: questions,
+        secondsPerQuestion: secondsPerQuestion,
+      );
+    }
+
+    RouteGuards.navigateGuarded(
+      context,
+      AppRoutes.question,
+      replace: true,
+      arguments: QuestionRouteArgs(
+        playerName: widget.playerName,
+        initialQuestions: questions,
+      ),
+      fallbackBuilder: (_) => QuestionScreen(
+        playerName: widget.playerName,
+        initialQuestions: questions,
+      ),
+    );
+  }
+
+  void _sendChallenge(BuildContext context) {
+    RouteGuards.navigateGuarded(
+      context,
+      AppRoutes.challenge,
+      arguments: ChallengeRouteArgs(
+        score: widget.score,
+        questionCount: widget.records.length,
+      ),
+      featureName: 'Challenges',
+      fallbackBuilder: (_) => LeaderboardProfileScreen(
+        initialTab: LeaderboardProfileScreen.challengesTabIndex,
+        challengeBanner: 'Challenge ready! Beat ${widget.score} pts',
+      ),
+    );
+  }
+
   Widget _buildActions(BuildContext context) {
     return ResultsActions(
-      onPlayAgain: () {}, // restarts the match once GameViewModel is wired
-      onHome: () => Navigator.of(context).popUntil((route) => route.isFirst),
-      onSendChallenge: () {}, // challenge links come in a later sprint
+      onPlayAgain: () => _playAgain(context),
+      onHome: () => AppRouter.goHome(context),
+      onSendChallenge: () => _sendChallenge(context),
     );
   }
 }

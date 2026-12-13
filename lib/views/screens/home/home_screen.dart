@@ -4,6 +4,9 @@ import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/game_mode.dart';
 import 'package:quizrena/data/repositories/home_repository.dart';
+import 'package:quizrena/routes/app_routes.dart';
+import 'package:quizrena/routes/route_guards.dart';
+import 'package:quizrena/viewmodels/auth_session_viewmodel.dart';
 import 'package:quizrena/viewmodels/home_view_model.dart';
 import 'package:quizrena/viewmodels/theme_viewmodel.dart';
 import 'package:quizrena/views/screens/leaderboard_profile/leaderboard_profile_screen.dart';
@@ -40,10 +43,25 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final AuthSessionViewModel? authSession = context
+        .watch<AuthSessionViewModel?>();
+    final bool isGuest = authSession?.isGuest ?? false;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Quizrena'),
         actions: [
+          if (isGuest)
+            TextButton.icon(
+              onPressed: () {
+                Navigator.of(context).pushNamed<void>(
+                  AppRoutes.login,
+                  arguments: const LoginRouteArgs(showBack: true),
+                );
+              },
+              icon: const Icon(Icons.login_rounded),
+              label: const Text('Sign in'),
+            ),
           IconButton(
             // Persists the choice via ThemeViewModel (docs/style_guide.md).
             onPressed: () => context.read<ThemeViewModel>().toggleLightDark(),
@@ -169,11 +187,11 @@ class _HomeScreenState extends State<HomeScreen> {
             title: const Text('Leaderboards & Profile'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
-              Navigator.push(
+              RouteGuards.navigateGuarded(
                 context,
-                MaterialPageRoute(
-                  builder: (context) => const LeaderboardProfileScreen(),
-                ),
+                AppRoutes.leaderboardProfile,
+                featureName: 'Leaderboards & Profile',
+                fallbackBuilder: (_) => const LeaderboardProfileScreen(),
               );
             },
           ),
@@ -184,11 +202,11 @@ class _HomeScreenState extends State<HomeScreen> {
             title: const Text('Question Packs'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
-              Navigator.push(
+              RouteGuards.navigateGuarded(
                 context,
-                MaterialPageRoute(
-                  builder: (context) => const QuestionPacksScreen(),
-                ),
+                AppRoutes.questionPacks,
+                featureName: 'Question Packs',
+                fallbackBuilder: (_) => const QuestionPacksScreen(),
               );
             },
           ),

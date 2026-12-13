@@ -11,6 +11,7 @@ import 'package:quizrena/data/models/question_model.dart';
 import 'package:quizrena/viewmodels/settings_viewmodel.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
 import 'package:quizrena/views/screens/question/widgets/answer_option.dart';
+import 'package:quizrena/views/screens/results/results_screen.dart';
 
 class _FakeTtsService implements TtsService {
   int speakCount = 0;
@@ -232,17 +233,14 @@ void main() {
 
       expect(_stateOf(tester, saturnIndex), AnswerState.selected);
 
-      // Saying it a second time runs the same logic as a second tap (reveals).
+      // Saying it a second time runs the same logic as a second tap
+      // (submits). This was the only question, so the results open.
       await tester.tap(find.byTooltip('Answer by voice'));
       await tester.pump();
       speech.emitTranscript('Saturn');
-      await tester.pump();
+      await tester.pumpAndSettle();
 
-      expect(_stateOf(tester, saturnIndex), AnswerState.correct);
-      final IconButton micButton = tester.widget<IconButton>(
-        find.widgetWithIcon(IconButton, Icons.mic_rounded),
-      );
-      expect(micButton.onPressed, isNull);
+      expect(find.byType(ResultsScreen), findsOneWidget);
     },
   );
 

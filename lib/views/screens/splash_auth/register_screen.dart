@@ -1,7 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/core/validators/auth_validators.dart';
+import 'package:quizrena/routes/app_routes.dart';
+import 'package:quizrena/viewmodels/auth_session_viewmodel.dart';
 import 'package:quizrena/views/screens/home/home_screen.dart';
 import 'package:quizrena/views/widgets/auth_layout.dart';
 
@@ -30,11 +33,31 @@ class _RegisterScreenState extends State<RegisterScreen> {
         password: _passwordController.text,
       );
       if (!mounted) return;
-      final navigator = Navigator.of(context);
-      navigator.pop();
-      navigator.pushReplacement(
-        MaterialPageRoute(builder: (context) => const HomeScreen()),
+      final AuthSessionViewModel? authSession =
+          Provider.of<AuthSessionViewModel?>(context, listen: false);
+      final String nickname = _nicknameController.text.trim();
+      authSession?.markAuthenticated(
+        displayName: nickname.isNotEmpty
+            ? nickname
+            : _emailController.text.trim(),
       );
+      final NavigatorState navigator = Navigator.of(context);
+      final bool hasNamedRoutes =
+          context
+              .findAncestorWidgetOfExactType<MaterialApp>()
+              ?.onGenerateRoute !=
+          null;
+      if (hasNamedRoutes) {
+        navigator.pushNamedAndRemoveUntil<void>(
+          AppRoutes.home,
+          (Route<dynamic> _) => false,
+        );
+      } else {
+        navigator.pop();
+        navigator.pushReplacement(
+          MaterialPageRoute<void>(builder: (context) => const HomeScreen()),
+        );
+      }
     } on FirebaseAuthException catch (e) {
       debugPrint('Firebase Auth error: ${e.code} — ${e.message}');
       if (mounted) {

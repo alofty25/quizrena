@@ -1,5 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:quizrena/core/services/auth_session.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/core/validators/auth_validators.dart';
 import 'package:quizrena/views/screens/home/home_screen.dart';
@@ -53,8 +55,14 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  // Real sign-in comes with Firebase; for now both buttons go straight in
-  void _goHome() {
+  // Guests must not keep an earlier login, Firebase remembers it otherwise
+  Future<void> _continueAsGuest() async {
+    try {
+      await context.read<AuthSession?>()?.signOut();
+    } catch (error) {
+      debugPrint('Sign out failed: $error');
+    }
+    if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
     );
@@ -133,7 +141,7 @@ class _LoginScreenState extends State<LoginScreen> {
               child: const Text('Create an account'),
             ),
             TextButton(
-              onPressed: _goHome,
+              onPressed: _continueAsGuest,
               child: const Text('Continue as guest'),
             ),
           ],

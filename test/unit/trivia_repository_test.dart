@@ -41,6 +41,10 @@ class FakeServer {
   bool online = true;
   int responseCode = 0;
   int tokenRequests = 0;
+  int resetRequests = 0;
+  final List<int> questionResponseCodes = [];
+  final List<String> issuedTokens = [];
+  final List<String?> resetTokens = [];
   List<Map<String, Object?>> questions = [];
   final List<Uri> requests = [];
 
@@ -56,14 +60,26 @@ class FakeServer {
       );
     }
     if (request.url.path == '/api_token.php') {
+      if (request.url.queryParameters['command'] == 'reset') {
+        resetRequests++;
+        resetTokens.add(request.url.queryParameters['token']);
+        return http.Response(jsonEncode({'response_code': 0}), 200);
+      }
       tokenRequests++;
+      final String token = tokenRequests == 1
+          ? sessionToken
+          : 'replacement-session-token';
+      issuedTokens.add(token);
       return http.Response(
-        jsonEncode({'response_code': 0, 'token': sessionToken}),
+        jsonEncode({'response_code': 0, 'token': token}),
         200,
       );
     }
+    final int code = questionResponseCodes.isEmpty
+        ? responseCode
+        : questionResponseCodes.removeAt(0);
     return http.Response(
-      jsonEncode({'response_code': responseCode, 'results': questions}),
+      jsonEncode({'response_code': code, 'results': questions}),
       200,
     );
   });
@@ -174,6 +190,98 @@ void main() {
         everyElement(FakeServer.sessionToken),
       );
     });
+
+    test(
+      'requests a fresh token and retries once for response code 3',
+      () async {
+        await cacheQuestions(2);
+        server.questions = [apiQuestion('recovered', difficulty: 'hard')];
+        server.questionResponseCodes.addAll([3, 0]);
+
+        final List<Question> questions = await repository.getQuestions(
+          amount: 1,
+          categoryId: 9,
+          difficulty: 'hard',
+        );
+
+        expect(questions, hasLength(1));
+        expect(repository.isOffline, isFalse);
+        expect(server.tokenRequests, 2);
+        final List<Uri> questionRequests = server.requests
+            .where((Uri request) => request.path == '/api.php')
+            .toList();
+        expect(questionRequests, hasLength(3));
+        final List<Uri> retryRequests = questionRequests.skip(1).toList();
+        expect(
+          retryRequests.map((Uri request) => request.queryParameters['token']),
+          orderedEquals([server.issuedTokens.first, server.issuedTokens.last]),
+        );
+        expect(
+          retryRequests.map((Uri request) => request.queryParameters['amount']),
+          everyElement('1'),
+        );
+        expect(
+          retryRequests.map(
+            (Uri request) => request.queryParameters['category'],
+          ),
+          everyElement('9'),
+        );
+        expect(
+          retryRequests.map(
+            (Uri request) => request.queryParameters['difficulty'],
+          ),
+          everyElement('hard'),
+        );
+      },
+    );
+
+    test('resets the token and retries once for response code 4', () async {
+      await cacheQuestions(2);
+      server.questions = [apiQuestion('recovered')];
+      server.questionResponseCodes.addAll([4, 0]);
+
+      final List<Question> questions = await repository.getQuestions(
+        amount: 1,
+        categoryId: 9,
+      );
+
+      expect(questions, hasLength(1));
+      expect(repository.isOffline, isFalse);
+      expect(server.tokenRequests, 1);
+      expect(server.resetRequests, 1);
+      expect(server.resetTokens, [FakeServer.sessionToken]);
+      final List<Uri> questionRequests = server.requests
+          .where((Uri request) => request.path == '/api.php')
+          .toList();
+      expect(questionRequests, hasLength(3));
+      expect(
+        questionRequests
+            .skip(1)
+            .map((Uri request) => request.queryParameters['token']),
+        everyElement(FakeServer.sessionToken),
+      );
+    });
+
+    test(
+      'does not retry again when the retried request still returns code 4',
+      () async {
+        await cacheQuestions(2);
+        server.questionResponseCodes.addAll([4, 4, 0]);
+
+        final List<Question> questions = await repository.getQuestions(
+          amount: 1,
+          categoryId: 9,
+        );
+
+        expect(questions, hasLength(1));
+        expect(repository.isOffline, isTrue);
+        expect(server.resetRequests, 1);
+        expect(
+          server.requests.where((Uri request) => request.path == '/api.php'),
+          hasLength(3),
+        );
+      },
+    );
 
     test('any-category questions are cached under their category id', () async {
       await repository.getCategories();

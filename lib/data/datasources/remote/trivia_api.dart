@@ -33,23 +33,39 @@ class TriviaApi {
     int? categoryId,
     String? difficulty,
   }) async {
-    final String token = await _sessionToken();
-    final Map<String, dynamic> body = await _get('/api.php', {
-      'amount': '$amount',
-      'encode': 'base64',
-      'token': token,
-      if (categoryId != null) 'category': '$categoryId',
-      'difficulty': ?difficulty,
-    });
+    String token = await _sessionToken();
+    int retries = 0;
+    while (true) {
+      final Map<String, dynamic> body = await _get('/api.php', {
+        'amount': '$amount',
+        'encode': 'base64',
+        'token': token,
+        if (categoryId != null) 'category': '$categoryId',
+        'difficulty': ?difficulty,
+      });
 
-    final int code = (body['response_code'] as num).toInt();
-    if (code != 0) {
-      throw TriviaApiException(_describe(code));
+      final int code = _responseCode(body);
+      if (retries == 0 && code == 3) {
+        token = await _requestSessionToken();
+        retries++;
+        continue;
+      }
+      if (retries == 0 && code == 4) {
+        await _resetSessionToken(token);
+        retries++;
+        continue;
+      }
+      if (code != 0) {
+        throw TriviaApiException(_describe(code));
+      }
+
+      final List<dynamic> results = body['results'] as List<dynamic>;
+      return results
+          .map(
+            (dynamic item) => Question.fromJson(item as Map<String, dynamic>),
+          )
+          .toList();
     }
-    final List<dynamic> results = body['results'] as List<dynamic>;
-    return results
-        .map((dynamic item) => Question.fromJson(item as Map<String, dynamic>))
-        .toList();
   }
 
   void close() => _client.close();
@@ -60,14 +76,14 @@ class TriviaApi {
       return savedToken;
     }
 
+    return _requestSessionToken();
+  }
+
+  Future<String> _requestSessionToken() async {
     final Map<String, dynamic> body = await _get('/api_token.php', {
       'command': 'request',
     });
-    final Object? responseCode = body['response_code'];
-    if (responseCode is! num) {
-      throw const TriviaApiException('Invalid token response');
-    }
-    final int code = responseCode.toInt();
+    final int code = _responseCode(body);
     if (code != 0) {
       throw TriviaApiException(_describe(code));
     }
@@ -78,6 +94,25 @@ class TriviaApi {
 
     await _tokenStore.write(token);
     return token;
+  }
+
+  Future<void> _resetSessionToken(String token) async {
+    final Map<String, dynamic> body = await _get('/api_token.php', {
+      'command': 'reset',
+      'token': token,
+    });
+    final int code = _responseCode(body);
+    if (code != 0) {
+      throw TriviaApiException(_describe(code));
+    }
+  }
+
+  int _responseCode(Map<String, dynamic> body) {
+    final Object? responseCode = body['response_code'];
+    if (responseCode is! num) {
+      throw const TriviaApiException('Invalid response');
+    }
+    return responseCode.toInt();
   }
 
   Future<Map<String, dynamic>> _get(

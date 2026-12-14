@@ -5,9 +5,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:quizrena/core/errors/trivia_exception.dart';
 import 'package:quizrena/data/datasources/local/app_database.dart';
+import 'package:quizrena/data/datasources/local/trivia_session_token_store.dart';
 import 'package:quizrena/data/datasources/remote/trivia_api.dart';
 import 'package:quizrena/data/models/question_model.dart';
 import 'package:quizrena/data/repositories/trivia_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 String b64(String text) => base64.encode(utf8.encode(text));
@@ -34,8 +36,11 @@ const List<Map<String, Object?>> apiCategories = [
 
 /// Fake Open Trivia DB: answers until [online] is set to false.
 class FakeServer {
+  static const String sessionToken = 'test-session-token';
+
   bool online = true;
   int responseCode = 0;
+  int tokenRequests = 0;
   List<Map<String, Object?>> questions = [];
   final List<Uri> requests = [];
 
@@ -47,6 +52,13 @@ class FakeServer {
     if (request.url.path == '/api_category.php') {
       return http.Response(
         jsonEncode({'trivia_categories': apiCategories}),
+        200,
+      );
+    }
+    if (request.url.path == '/api_token.php') {
+      tokenRequests++;
+      return http.Response(
+        jsonEncode({'response_code': 0, 'token': sessionToken}),
         200,
       );
     }
@@ -65,6 +77,7 @@ void main() {
   setUpAll(sqfliteFfiInit);
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
     database = await AppDatabase.open(
       factory: databaseFactoryFfi,
       path: inMemoryDatabasePath,
@@ -72,7 +85,10 @@ void main() {
     server = FakeServer();
     repository = TriviaRepository(
       database: database,
-      api: TriviaApi(client: server.client),
+      api: TriviaApi(
+        client: server.client,
+        tokenStore: TriviaSessionTokenStore(),
+      ),
       clock: () => DateTime(2026, 12, 11),
     );
   });
@@ -126,6 +142,37 @@ void main() {
       expect(await database.cachedQuestions.countUnused(9), 3);
       expect(server.requests.last.queryParameters['category'], '9');
       expect(server.requests.last.queryParameters['encode'], 'base64');
+      expect(
+        server.requests.last.queryParameters['token'],
+        FakeServer.sessionToken,
+      );
+      expect(server.tokenRequests, 1);
+      expect(
+        server.requests
+            .singleWhere((Uri request) => request.path == '/api_token.php')
+            .queryParameters['command'],
+        'request',
+      );
+    });
+
+    test('reuses the saved token in a new API client', () async {
+      await cacheQuestions(1);
+      server.questions = [apiQuestion('next question')];
+      final TriviaApi restartedApi = TriviaApi(
+        client: server.client,
+        tokenStore: TriviaSessionTokenStore(),
+      );
+
+      await restartedApi.fetchQuestions(amount: 1, categoryId: 9);
+
+      final List<Uri> questionRequests = server.requests
+          .where((Uri request) => request.path == '/api.php')
+          .toList();
+      expect(server.tokenRequests, 1);
+      expect(
+        questionRequests.map((Uri request) => request.queryParameters['token']),
+        everyElement(FakeServer.sessionToken),
+      );
     });
 
     test('any-category questions are cached under their category id', () async {

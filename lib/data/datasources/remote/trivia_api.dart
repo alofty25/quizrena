@@ -5,15 +5,19 @@ import 'package:http/http.dart' as http;
 import '../../../core/errors/trivia_exception.dart';
 import '../../models/category_model.dart';
 import '../../models/question_model.dart';
+import '../local/trivia_session_token_store.dart';
 
 /// Calls the Open Trivia Database (https://opentdb.com).
 class TriviaApi {
-  TriviaApi({http.Client? client}) : _client = client ?? http.Client();
+  TriviaApi({http.Client? client, TriviaSessionTokenStore? tokenStore})
+    : _client = client ?? http.Client(),
+      _tokenStore = tokenStore ?? TriviaSessionTokenStore();
 
   static const String host = 'opentdb.com';
   static const Duration timeout = Duration(seconds: 10);
 
   final http.Client _client;
+  final TriviaSessionTokenStore _tokenStore;
 
   Future<List<Category>> fetchCategories() async {
     final Map<String, dynamic> body = await _get('/api_category.php', {});
@@ -29,9 +33,11 @@ class TriviaApi {
     int? categoryId,
     String? difficulty,
   }) async {
+    final String token = await _sessionToken();
     final Map<String, dynamic> body = await _get('/api.php', {
       'amount': '$amount',
       'encode': 'base64',
+      'token': token,
       if (categoryId != null) 'category': '$categoryId',
       'difficulty': ?difficulty,
     });
@@ -47,6 +53,32 @@ class TriviaApi {
   }
 
   void close() => _client.close();
+
+  Future<String> _sessionToken() async {
+    final String? savedToken = await _tokenStore.read();
+    if (savedToken != null && savedToken.isNotEmpty) {
+      return savedToken;
+    }
+
+    final Map<String, dynamic> body = await _get('/api_token.php', {
+      'command': 'request',
+    });
+    final Object? responseCode = body['response_code'];
+    if (responseCode is! num) {
+      throw const TriviaApiException('Invalid token response');
+    }
+    final int code = responseCode.toInt();
+    if (code != 0) {
+      throw TriviaApiException(_describe(code));
+    }
+    final Object? token = body['token'];
+    if (token is! String || token.isEmpty) {
+      throw const TriviaApiException('Invalid token response');
+    }
+
+    await _tokenStore.write(token);
+    return token;
+  }
 
   Future<Map<String, dynamic>> _get(
     String path,

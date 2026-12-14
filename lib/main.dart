@@ -15,6 +15,7 @@ import 'core/theme/app_theme.dart';
 import 'data/datasources/local/app_database.dart';
 import 'data/datasources/local/database_key.dart';
 import 'data/datasources/local/database_lifecycle.dart';
+import 'data/datasources/local/trivia_session_token_store.dart';
 import 'data/datasources/remote/chatbot_service.dart';
 import 'data/datasources/remote/trivia_api.dart';
 import 'data/repositories/chat_repository.dart';
@@ -148,8 +149,10 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
         if (database != null) ...[
           Provider<AppDatabase>.value(value: database),
           Provider<TriviaRepository?>(
-            create: (_) =>
-                TriviaRepository(database: database, api: TriviaApi()),
+            create: (_) => TriviaRepository(
+              database: database,
+              api: TriviaApi(tokenStore: TriviaSessionTokenStore()),
+            ),
           ),
           Provider<HomeRepository?>(
             create: (_) => HomeRepository(database: database),

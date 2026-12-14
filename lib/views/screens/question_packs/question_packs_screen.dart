@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
+import 'package:quizrena/core/services/voice_command_parser.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/question_model.dart';
 import 'package:quizrena/data/models/question_pack.dart';
@@ -15,6 +16,8 @@ import 'package:quizrena/views/screens/question_packs/pack_draft.dart';
 import 'package:quizrena/views/screens/question_packs/sample_packs.dart';
 import 'package:quizrena/views/screens/question_packs/widgets/pack_editor.dart';
 import 'package:quizrena/views/screens/question_packs/widgets/pack_list.dart';
+import 'package:quizrena/views/widgets/voice_command_button.dart';
+import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
 
 class QuestionPacksScreen extends StatefulWidget {
   const QuestionPacksScreen({super.key});
@@ -27,6 +30,7 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
   final PackDraft _draft = PackDraft();
   final List<QuestionPack> _myPacks = [...sampleMyPacks];
   final List<QuestionPack> _sharedPacks = [...sampleSharedPacks];
+
   bool _showShared = false;
   bool _editing = false;
 
@@ -88,7 +92,6 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
       gameViewModel.reset();
       gameViewModel.startGame(questions: questions);
     }
-
     RouteGuards.navigateGuarded(
       context,
       AppRoutes.question,
@@ -134,6 +137,20 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
     _toast('Saved to your packs');
   }
 
+  void _handleVoiceCommand(VoiceCommandAction action) {
+    switch (action) {
+      case VoiceCommandAction.home:
+        AppRouter.goHome(context);
+      case VoiceCommandAction.help:
+        VoiceCommandsHelpSheet.show(
+          context,
+          screen: VoiceScreenContext.questionPacks,
+        );
+      default:
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= Breakpoints.tablet;
@@ -164,6 +181,21 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
                   icon: const Icon(Icons.home_outlined),
                   tooltip: 'Back to Home',
                 ),
+          actions: [
+            IconButton(
+              onPressed: () => VoiceCommandsHelpSheet.show(
+                context,
+                screen: VoiceScreenContext.questionPacks,
+              ),
+              icon: const Icon(Icons.help_outline),
+              tooltip: 'Voice commands',
+            ),
+            VoiceCommandButton(
+              screen: VoiceScreenContext.questionPacks,
+              compact: true,
+              onCommand: _handleVoiceCommand,
+            ),
+          ],
         ),
         body: SafeArea(child: wide ? _buildWideLayout() : _buildPhoneLayout()),
         floatingActionButtonLocation: wide
@@ -180,7 +212,6 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
     );
   }
 
-  // Phone: the list and the editor take turns, sliding in from the side
   Widget _buildPhoneLayout() {
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 350),
@@ -197,7 +228,6 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
     );
   }
 
-  // Tablet / landscape: list on the left, editor on the right
   Widget _buildWideLayout() {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -281,7 +311,6 @@ class _PickPackHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -319,7 +348,6 @@ class _DeletePackDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-
     return AlertDialog(
       icon: Icon(Icons.delete_forever, color: colors.error),
       title: const Text('Delete pack?'),

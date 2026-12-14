@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:quizrena/core/services/voice_command_parser.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/sample_data/leaderboard_sample_data.dart';
 import 'package:quizrena/routes/app_router.dart';
 import 'package:quizrena/views/widgets/challenges_tab.dart';
 import 'package:quizrena/views/widgets/profile_tab.dart';
 import 'package:quizrena/views/widgets/ranking_list.dart';
+import 'package:quizrena/views/widgets/voice_command_button.dart';
+import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
 
 class LeaderboardProfileScreen extends StatefulWidget {
   const LeaderboardProfileScreen({
@@ -13,7 +16,6 @@ class LeaderboardProfileScreen extends StatefulWidget {
     this.challengeBanner,
   });
 
-  /// Tab index for the Challenges tab (opened by `/challenge` & Results).
   static const int challengesTabIndex = 2;
 
   final int initialTab;
@@ -25,9 +27,8 @@ class LeaderboardProfileScreen extends StatefulWidget {
 }
 
 class _LeaderboardProfileScreenState extends State<LeaderboardProfileScreen> {
-  // Both values live in the State, so they survive rotation
-  late int _tab; // 0 global, 1 weekly, 2 challenges, 3 profile
-  bool _showSent = true; // Sent or Received inside Challenges
+  late int _tab;
+  bool _showSent = true;
 
   @override
   void initState() {
@@ -47,7 +48,20 @@ class _LeaderboardProfileScreenState extends State<LeaderboardProfileScreen> {
     });
   }
 
-  // Keeps the lists from stretching across a wide tablet
+  void _handleVoiceCommand(VoiceCommandAction action) {
+    switch (action) {
+      case VoiceCommandAction.home:
+        AppRouter.goHome(context);
+      case VoiceCommandAction.help:
+        VoiceCommandsHelpSheet.show(
+          context,
+          screen: VoiceScreenContext.leaderboardProfile,
+        );
+      default:
+        break;
+    }
+  }
+
   Widget _centered(Widget child) {
     return Center(
       child: ConstrainedBox(
@@ -61,7 +75,6 @@ class _LeaderboardProfileScreenState extends State<LeaderboardProfileScreen> {
   Widget build(BuildContext context) {
     final bool canPop = Navigator.of(context).canPop();
     final ColorScheme colors = Theme.of(context).colorScheme;
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Leaderboards & Profile'),
@@ -72,6 +85,21 @@ class _LeaderboardProfileScreenState extends State<LeaderboardProfileScreen> {
                 icon: const Icon(Icons.home_outlined),
                 onPressed: () => AppRouter.goHome(context),
               ),
+        actions: [
+          IconButton(
+            onPressed: () => VoiceCommandsHelpSheet.show(
+              context,
+              screen: VoiceScreenContext.leaderboardProfile,
+            ),
+            icon: const Icon(Icons.help_outline),
+            tooltip: 'Voice commands',
+          ),
+          VoiceCommandButton(
+            screen: VoiceScreenContext.leaderboardProfile,
+            compact: true,
+            onCommand: _handleVoiceCommand,
+          ),
+        ],
       ),
       body: SafeArea(
         child: Column(
@@ -101,7 +129,6 @@ class _LeaderboardProfileScreenState extends State<LeaderboardProfileScreen> {
                 ),
               ),
             Expanded(
-              // IndexedStack shows one child and keeps the others alive
               child: IndexedStack(
                 index: _tab,
                 children: [

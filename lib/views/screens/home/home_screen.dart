@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
+import 'package:quizrena/core/services/voice_command_parser.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/game_mode.dart';
 import 'package:quizrena/data/repositories/home_repository.dart';
+import 'package:quizrena/features/game_setup/models/game_mode.dart' as setup;
+import 'package:quizrena/features/game_setup/views/game_setup_screen.dart';
 import 'package:quizrena/routes/app_routes.dart';
 import 'package:quizrena/routes/route_guards.dart';
 import 'package:quizrena/viewmodels/auth_session_viewmodel.dart';
@@ -16,6 +19,8 @@ import 'package:quizrena/views/widgets/daily_challenge_card.dart';
 import 'package:quizrena/views/widgets/game_mode_card.dart';
 import 'package:quizrena/views/widgets/qiri_launcher.dart';
 import 'package:quizrena/views/widgets/streak_indicator.dart';
+import 'package:quizrena/views/widgets/voice_command_button.dart';
+import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -41,6 +46,67 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  Future<void> _handleVoiceCommand(VoiceCommandAction action) async {
+    switch (action) {
+      case VoiceCommandAction.playSolo:
+        await RouteGuards.navigateGuarded(
+          context,
+          AppRoutes.gameSetup,
+          arguments: const GameSetupRouteArgs(mode: setup.GameMode.solo),
+          featureName: 'Solo',
+          fallbackBuilder: (_) =>
+              const GameSetupScreen(mode: setup.GameMode.solo),
+        );
+        if (mounted) {
+          _viewModel.load();
+        }
+      case VoiceCommandAction.dailyChallenge:
+        if (_viewModel.todayDailyScore != null) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text('Daily Challenge already completed today.'),
+              ),
+            );
+          return;
+        }
+        await RouteGuards.navigateGuarded(
+          context,
+          AppRoutes.dailyChallenge,
+          featureName: 'Daily Challenge',
+        );
+        if (mounted) {
+          _viewModel.load();
+        }
+      case VoiceCommandAction.leaderboard:
+        RouteGuards.navigateGuarded(
+          context,
+          AppRoutes.leaderboardProfile,
+          featureName: 'Leaderboards & Profile',
+          fallbackBuilder: (_) => const LeaderboardProfileScreen(),
+        );
+      case VoiceCommandAction.myPacks:
+        RouteGuards.navigateGuarded(
+          context,
+          AppRoutes.questionPacks,
+          featureName: 'Question Packs',
+          fallbackBuilder: (_) => const QuestionPacksScreen(),
+        );
+      case VoiceCommandAction.settings:
+        Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (BuildContext context) => const SettingsScreen(),
+          ),
+        );
+      case VoiceCommandAction.help:
+        VoiceCommandsHelpSheet.show(context, screen: VoiceScreenContext.home);
+      default:
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final AuthSessionViewModel? authSession = context
@@ -62,6 +128,14 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: const Icon(Icons.login_rounded),
               label: const Text('Sign in'),
             ),
+          IconButton(
+            onPressed: () => VoiceCommandsHelpSheet.show(
+              context,
+              screen: VoiceScreenContext.home,
+            ),
+            icon: const Icon(Icons.help_outline),
+            tooltip: 'Voice commands',
+          ),
           IconButton(
             // Persists the choice via ThemeViewModel (docs/style_guide.md).
             onPressed: () => context.read<ThemeViewModel>().toggleLightDark(),
@@ -107,10 +181,9 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             const QiriLauncher(),
-            FloatingActionButton(
-              onPressed: () {}, // voice commands wired in Sprint 3
-              tooltip: 'Voice command',
-              child: const Icon(Icons.mic),
+            VoiceCommandButton(
+              screen: VoiceScreenContext.home,
+              onCommand: _handleVoiceCommand,
             ),
           ],
         ),

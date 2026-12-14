@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 
 /// Compact status bar shown above [LifelineBar] while listening for a spoken
-/// answer or prompting the player to retry when an utterance isn't understood.
+/// answer or voice command, or prompting the player to retry.
 class VoiceStatusBanner extends StatelessWidget {
   const VoiceStatusBanner({
     super.key,
@@ -11,6 +11,7 @@ class VoiceStatusBanner extends StatelessWidget {
     this.feedbackMessage,
     this.onRetry,
     this.onStop,
+    this.onHelp,
     this.onDismiss,
   });
 
@@ -19,6 +20,7 @@ class VoiceStatusBanner extends StatelessWidget {
   final String? feedbackMessage;
   final VoidCallback? onRetry;
   final VoidCallback? onStop;
+  final VoidCallback? onHelp;
   final VoidCallback? onDismiss;
 
   @override
@@ -29,18 +31,16 @@ class VoiceStatusBanner extends StatelessWidget {
 
     final ColorScheme scheme = Theme.of(context).colorScheme;
     final TextTheme textTheme = Theme.of(context).textTheme;
-
     final Color containerColor = isListening
         ? scheme.primaryContainer
         : scheme.surfaceContainerHigh;
     final Color foregroundColor = isListening
         ? scheme.onPrimaryContainer
         : scheme.onSurface;
-
     final String message = isListening
         ? (partialTranscript.trim().isNotEmpty
               ? 'Heard: "${partialTranscript.trim()}"'
-              : 'Listening… say "A", "option B", or the answer')
+              : 'Listening… say "A", the answer, or a command')
         : feedbackMessage!;
 
     return Padding(
@@ -75,6 +75,13 @@ class VoiceStatusBanner extends StatelessWidget {
                   style: textTheme.bodyMedium?.copyWith(color: foregroundColor),
                 ),
               ),
+              if (onHelp != null)
+                IconButton(
+                  onPressed: onHelp,
+                  icon: const Icon(Icons.help_outline_rounded),
+                  tooltip: 'Voice commands',
+                  visualDensity: VisualDensity.compact,
+                ),
               if (isListening && onStop != null)
                 TextButton(onPressed: onStop, child: const Text('Stop')),
               if (!isListening && onRetry != null)

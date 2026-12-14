@@ -64,10 +64,7 @@ void main() {
         VoiceCommandAction.fiftyFifty,
       );
       expect(
-        VoiceCommandParser.parse(
-          '50/50',
-          screen: VoiceScreenContext.question,
-        ),
+        VoiceCommandParser.parse('50/50', screen: VoiceScreenContext.question),
         VoiceCommandAction.fiftyFifty,
       );
       expect(
@@ -76,22 +73,25 @@ void main() {
       );
     });
 
-    test('returns null for spoken quiz answers so answer parser handles them', () {
-      expect(
-        VoiceCommandParser.parse(
-          'option B',
-          screen: VoiceScreenContext.question,
-        ),
-        isNull,
-      );
-      expect(
-        VoiceCommandParser.parse(
-          'Saturn',
-          screen: VoiceScreenContext.question,
-        ),
-        isNull,
-      );
-    });
+    test(
+      'returns null for spoken quiz answers so answer parser handles them',
+      () {
+        expect(
+          VoiceCommandParser.parse(
+            'option B',
+            screen: VoiceScreenContext.question,
+          ),
+          isNull,
+        );
+        expect(
+          VoiceCommandParser.parse(
+            'Saturn',
+            screen: VoiceScreenContext.question,
+          ),
+          isNull,
+        );
+      },
+    );
   });
 
   group('VoiceCommandParser on Results and Game Setup', () {
@@ -140,10 +140,10 @@ void main() {
 
     test('matches first valid alternate transcript', () {
       expect(
-        VoiceCommandParser.parseWithAlternates(
-          const <String>['banana', 'fifty fifty'],
-          screen: VoiceScreenContext.question,
-        ),
+        VoiceCommandParser.parseWithAlternates(const <String>[
+          'banana',
+          'fifty fifty',
+        ], screen: VoiceScreenContext.question),
         VoiceCommandAction.fiftyFifty,
       );
     });

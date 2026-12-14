@@ -31,13 +31,13 @@ class GameSetupScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (context) =>
-      GameSetupViewModel(
-        mode: mode,
-        repository: context.read<TriviaRepository?>(),
-        difficultyRepository: context.read<DifficultyRepository?>(),
-      )
-        ..loadCategories()
-        ..loadAdaptive(),
+          GameSetupViewModel(
+              mode: mode,
+              repository: context.read<TriviaRepository?>(),
+              difficultyRepository: context.read<DifficultyRepository?>(),
+            )
+            ..loadCategories()
+            ..loadAdaptive(),
       child: const _GameSetupView(),
     );
   }
@@ -102,9 +102,9 @@ class _GameSetupViewState extends State<_GameSetupView> {
   }
 
   Future<void> _handleVoiceCommand(
-      VoiceCommandAction action,
-      GameSetupViewModel vm,
-      ) async {
+    VoiceCommandAction action,
+    GameSetupViewModel vm,
+  ) async {
     switch (action) {
       case VoiceCommandAction.startGame:
         if (!vm.isLoading) {
@@ -140,10 +140,10 @@ class _GameSetupViewState extends State<_GameSetupView> {
       title: 'Category',
       trailing: vm.isOffline
           ? Chip(
-        avatar: const Icon(Icons.cloud_off),
-        label: const Text('Offline'),
-        visualDensity: VisualDensity.compact,
-      )
+              avatar: const Icon(Icons.cloud_off),
+              label: const Text('Offline'),
+              visualDensity: VisualDensity.compact,
+            )
           : null,
       child: CategoryPicker(
         categories: vm.categories,
@@ -188,18 +188,18 @@ class _GameSetupViewState extends State<_GameSetupView> {
 
     final playersSection = vm.isPassAndPlay
         ? SetupSection(
-      title: 'Players',
-      child: PlayerNamesSection(key: _playersKey),
-    )
+            title: 'Players',
+            child: PlayerNamesSection(key: _playersKey),
+          )
         : null;
 
     final startButton = FilledButton.icon(
       onPressed: vm.isLoading ? null : () => _onStart(vm),
       icon: vm.isLoading
           ? const SizedBox.square(
-        dimension: 18,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      )
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
           : const Icon(Icons.play_arrow_rounded),
       label: const Text('Start'),
     );
@@ -212,10 +212,10 @@ class _GameSetupViewState extends State<_GameSetupView> {
         leading: canPop
             ? null
             : IconButton(
-          tooltip: 'Back to Home',
-          icon: const Icon(Icons.home_outlined),
-          onPressed: () => AppRouter.goHome(context),
-        ),
+                tooltip: 'Back to Home',
+                icon: const Icon(Icons.home_outlined),
+                onPressed: () => AppRouter.goHome(context),
+              ),
         actions: [
           IconButton(
             onPressed: () => VoiceCommandsHelpSheet.show(

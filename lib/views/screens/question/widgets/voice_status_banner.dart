@@ -39,8 +39,8 @@ class VoiceStatusBanner extends StatelessWidget {
         : scheme.onSurface;
     final String message = isListening
         ? (partialTranscript.trim().isNotEmpty
-        ? 'Heard: "${partialTranscript.trim()}"'
-        : 'Listening… say "A", the answer, or a command')
+              ? 'Heard: "${partialTranscript.trim()}"'
+              : 'Listening… say "A", the answer, or a command')
         : feedbackMessage!;
 
     return Padding(

@@ -8,9 +8,9 @@ class VoiceCommandsHelpSheet extends StatelessWidget {
   final VoiceScreenContext screen;
 
   static Future<void> show(
-      BuildContext context, {
-        required VoiceScreenContext screen,
-      }) {
+    BuildContext context, {
+    required VoiceScreenContext screen,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -85,7 +85,10 @@ class VoiceCommandsHelpSheet extends StatelessWidget {
                   final VoiceCommandSpec item = commands[index];
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.mic_none_rounded, color: scheme.primary),
+                    leading: Icon(
+                      Icons.mic_none_rounded,
+                      color: scheme.primary,
+                    ),
                     title: Text(
                       '"${item.phrase}"',
                       style: textTheme.titleSmall?.copyWith(

@@ -139,17 +139,17 @@ class _QuestionScreenState extends State<QuestionScreen>
 
   void _startFallbackGame() {
     final List<Question> questions =
-    widget.initialQuestions != null && widget.initialQuestions!.isNotEmpty
+        widget.initialQuestions != null && widget.initialQuestions!.isNotEmpty
         ? widget.initialQuestions!
         : widget.question != null
         ? <Question>[widget.question!]
         : <Question>[
-      buildInlineQuestion(
-        questionText: widget.questionText,
-        options: widget.options,
-        correctIndex: widget.correctIndex,
-      ),
-    ];
+            buildInlineQuestion(
+              questionText: widget.questionText,
+              options: widget.options,
+              correctIndex: widget.correctIndex,
+            ),
+          ];
     if (_viewModel.state == GameState.finished) {
       _viewModel.reset();
     }
@@ -162,10 +162,10 @@ class _QuestionScreenState extends State<QuestionScreen>
     _ttsService = widget.ttsService ?? _readOptional<TtsService>(context);
     _speechService =
         widget.speechService ??
-            _readOptional<SpeechRecognitionService>(context);
+        _readOptional<SpeechRecognitionService>(context);
     _permissionService =
         widget.permissionService ??
-            _readOptional<MicrophonePermissionService>(context);
+        _readOptional<MicrophonePermissionService>(context);
 
     final SettingsViewModel? settings = _watchOptional<SettingsViewModel>(
       context,
@@ -193,12 +193,12 @@ class _QuestionScreenState extends State<QuestionScreen>
     if (oldWidget.speechService != widget.speechService) {
       _speechService =
           widget.speechService ??
-              _readOptional<SpeechRecognitionService>(context);
+          _readOptional<SpeechRecognitionService>(context);
     }
     if (oldWidget.permissionService != widget.permissionService) {
       _permissionService =
           widget.permissionService ??
-              _readOptional<MicrophonePermissionService>(context);
+          _readOptional<MicrophonePermissionService>(context);
     }
     if (widget.autoReadEnabled != null &&
         widget.autoReadEnabled != _autoReadEnabled) {
@@ -366,7 +366,7 @@ class _QuestionScreenState extends State<QuestionScreen>
         return false;
       case MicrophonePermissionState.denied:
         final bool shouldRequest =
-        await MicrophonePermissionDialog.showRationale(context);
+            await MicrophonePermissionDialog.showRationale(context);
         if (!mounted || !shouldRequest) {
           return false;
         }
@@ -391,8 +391,8 @@ class _QuestionScreenState extends State<QuestionScreen>
   }
 
   Future<void> _promptOpenSettings(
-      MicrophonePermissionService permissions,
-      ) async {
+    MicrophonePermissionService permissions,
+  ) async {
     final bool open = await MicrophonePermissionDialog.showSettingsPrompt(
       context,
     );
@@ -462,20 +462,6 @@ class _QuestionScreenState extends State<QuestionScreen>
       ...transcript.alternates,
     ];
 
-    final VoiceCommandAction? command = VoiceCommandParser.parseWithAlternates(
-      candidates,
-      screen: VoiceScreenContext.question,
-    );
-
-    if (command != null) {
-      setState(() {
-        _isListening = false;
-        _partialTranscript = '';
-      });
-      _executeVoiceCommand(command);
-      return;
-    }
-
     final List<String> options = _activeOptions;
     final VoiceAnswerMatch? match = VoiceAnswerParser.parseWithAlternates(
       candidates,
@@ -485,6 +471,26 @@ class _QuestionScreenState extends State<QuestionScreen>
           if (_viewModel.eliminatedOptions.contains(options[i])) i,
       },
     );
+
+    // An answer said exactly (like "Home Alone" or "Pass") wins over a
+    // command that starts or ends with the same word
+    final bool exactAnswer =
+        match != null && match.kind != VoiceMatchKind.fuzzyText;
+    final VoiceCommandAction? command = exactAnswer
+        ? null
+        : VoiceCommandParser.parseWithAlternates(
+            candidates,
+            screen: VoiceScreenContext.question,
+          );
+
+    if (command != null) {
+      setState(() {
+        _isListening = false;
+        _partialTranscript = '';
+      });
+      _executeVoiceCommand(command);
+      return;
+    }
 
     setState(() {
       _isListening = false;
@@ -766,7 +772,7 @@ class _QuestionScreenState extends State<QuestionScreen>
 
     final bool hasNamedRoutes =
         context.findAncestorWidgetOfExactType<MaterialApp>()?.onGenerateRoute !=
-            null;
+        null;
     if (hasNamedRoutes) {
       Navigator.of(context).pushReplacementNamed<void, void>(
         AppRoutes.results,
@@ -803,9 +809,9 @@ class _QuestionScreenState extends State<QuestionScreen>
           final bool isFinished = _viewModel.state == GameState.finished;
           final Question? activeQuestion =
               _viewModel.currentQuestion ??
-                  (_viewModel.answerRecords.isNotEmpty
-                      ? _viewModel.answerRecords.last.question
-                      : null);
+              (_viewModel.answerRecords.isNotEmpty
+                  ? _viewModel.answerRecords.last.question
+                  : null);
           if (activeQuestion == null) {
             return const Scaffold(
               body: Center(child: CircularProgressIndicator()),
@@ -819,8 +825,8 @@ class _QuestionScreenState extends State<QuestionScreen>
               : _viewModel.currentIndex + 1;
           final bool canFiftyFifty =
               !isFinished &&
-                  _viewModel.isFiftyFiftyAvailable &&
-                  activeQuestion.incorrectAnswers.length >= 2;
+              _viewModel.isFiftyFiftyAvailable &&
+              activeQuestion.incorrectAnswers.length >= 2;
           final bool canSkip = !isFinished && _viewModel.isSkipAvailable;
 
           return PopScope(
@@ -865,7 +871,7 @@ class _QuestionScreenState extends State<QuestionScreen>
                                 padding: AppSpacing.pagePadding,
                                 child: Column(
                                   crossAxisAlignment:
-                                  CrossAxisAlignment.stretch,
+                                      CrossAxisAlignment.stretch,
                                   children: <Widget>[
                                     QuestionCard(text: activeQuestion.question),
                                     const SizedBox(height: AppSpacing.md),
@@ -884,7 +890,7 @@ class _QuestionScreenState extends State<QuestionScreen>
                                             onTap: isFinished
                                                 ? null
                                                 : () =>
-                                                _onOptionTap(options[i]),
+                                                      _onOptionTap(options[i]),
                                           ),
                                       ],
                                     ),
@@ -894,26 +900,26 @@ class _QuestionScreenState extends State<QuestionScreen>
                                       ),
                                       curve: Curves.easeOutCubic,
                                       child:
-                                      !isFinished &&
-                                          _viewModel.selectedOption != null
+                                          !isFinished &&
+                                              _viewModel.selectedOption != null
                                           ? Padding(
-                                        padding: const EdgeInsets.only(
-                                          top: AppSpacing.lg,
-                                        ),
-                                        child: FilledButton.icon(
-                                          onPressed:
-                                          _submitSelectedAnswer,
-                                          icon: const Icon(
-                                            Icons.check_rounded,
-                                          ),
-                                          label: const Text(
-                                            'Submit answer',
-                                          ),
-                                        ),
-                                      )
+                                              padding: const EdgeInsets.only(
+                                                top: AppSpacing.lg,
+                                              ),
+                                              child: FilledButton.icon(
+                                                onPressed:
+                                                    _submitSelectedAnswer,
+                                                icon: const Icon(
+                                                  Icons.check_rounded,
+                                                ),
+                                                label: const Text(
+                                                  'Submit answer',
+                                                ),
+                                              ),
+                                            )
                                           : const SizedBox(
-                                        width: double.infinity,
-                                      ),
+                                              width: double.infinity,
+                                            ),
                                     ),
                                   ],
                                 ),

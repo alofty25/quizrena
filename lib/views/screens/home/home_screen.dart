@@ -55,7 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
           arguments: const GameSetupRouteArgs(mode: setup.GameMode.solo),
           featureName: 'Solo',
           fallbackBuilder: (_) =>
-          const GameSetupScreen(mode: setup.GameMode.solo),
+              const GameSetupScreen(mode: setup.GameMode.solo),
         );
         if (mounted) {
           _viewModel.load();

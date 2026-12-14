@@ -129,12 +129,12 @@ class SettingsScreen extends StatelessWidget {
                                   },
                                   onSelectionChanged:
                                       (Set<ThemeMode> selection) {
-                                    if (selection.isNotEmpty) {
-                                      themeViewModel.setThemeMode(
-                                        selection.first,
-                                      );
-                                    }
-                                  },
+                                        if (selection.isNotEmpty) {
+                                          themeViewModel.setThemeMode(
+                                            selection.first,
+                                          );
+                                        }
+                                      },
                                 ),
                               ),
                             ],

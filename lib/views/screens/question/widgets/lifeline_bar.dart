@@ -30,10 +30,10 @@ class LifelineBar extends StatelessWidget {
     );
     final ButtonStyle micStyle = isListening
         ? IconButton.styleFrom(
-      minimumSize: const Size(48, 48),
-      backgroundColor: scheme.error,
-      foregroundColor: scheme.onError,
-    )
+            minimumSize: const Size(48, 48),
+            backgroundColor: scheme.error,
+            foregroundColor: scheme.onError,
+          )
         : IconButton.styleFrom(minimumSize: const Size(48, 48));
 
     return Column(

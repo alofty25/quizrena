@@ -41,10 +41,10 @@ class _VoiceCommandButtonState extends State<VoiceCommandButton> {
     super.didChangeDependencies();
     _speechService =
         widget.speechService ??
-            _readOptional<SpeechRecognitionService>(context);
+        _readOptional<SpeechRecognitionService>(context);
     _permissionService =
         widget.permissionService ??
-            _readOptional<MicrophonePermissionService>(context);
+        _readOptional<MicrophonePermissionService>(context);
   }
 
   @override
@@ -53,12 +53,12 @@ class _VoiceCommandButtonState extends State<VoiceCommandButton> {
     if (oldWidget.speechService != widget.speechService) {
       _speechService =
           widget.speechService ??
-              _readOptional<SpeechRecognitionService>(context);
+          _readOptional<SpeechRecognitionService>(context);
     }
     if (oldWidget.permissionService != widget.permissionService) {
       _permissionService =
           widget.permissionService ??
-              _readOptional<MicrophonePermissionService>(context);
+          _readOptional<MicrophonePermissionService>(context);
     }
   }
 
@@ -217,8 +217,7 @@ class _VoiceCommandButtonState extends State<VoiceCommandButton> {
       transcript.words,
       ...transcript.alternates,
     ];
-    final VoiceCommandAction? action =
-    VoiceCommandParser.parseWithAlternates(
+    final VoiceCommandAction? action = VoiceCommandParser.parseWithAlternates(
       candidates,
       screen: widget.screen,
     );

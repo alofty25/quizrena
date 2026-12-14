@@ -153,9 +153,9 @@ abstract final class VoiceCommandParser {
   }
 
   static VoiceCommandAction? parse(
-      String transcript, {
-        required VoiceScreenContext screen,
-      }) {
+    String transcript, {
+    required VoiceScreenContext screen,
+  }) {
     final String normalized = _normalize(transcript);
     if (normalized.isEmpty) {
       return null;
@@ -295,9 +295,9 @@ abstract final class VoiceCommandParser {
   }
 
   static VoiceCommandAction? parseWithAlternates(
-      Iterable<String> candidates, {
-        required VoiceScreenContext screen,
-      }) {
+    Iterable<String> candidates, {
+    required VoiceScreenContext screen,
+  }) {
     for (final String candidate in candidates) {
       final VoiceCommandAction? match = parse(candidate, screen: screen);
       if (match != null) {

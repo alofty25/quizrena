@@ -170,17 +170,17 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
           ),
           leading: editorOnly
               ? IconButton(
-            onPressed: _close,
-            icon: const Icon(Icons.arrow_back),
-            tooltip: 'Back to packs',
-          )
+                  onPressed: _close,
+                  icon: const Icon(Icons.arrow_back),
+                  tooltip: 'Back to packs',
+                )
               : Navigator.of(context).canPop()
               ? null
               : IconButton(
-            onPressed: () => AppRouter.goHome(context),
-            icon: const Icon(Icons.home_outlined),
-            tooltip: 'Back to Home',
-          ),
+                  onPressed: () => AppRouter.goHome(context),
+                  icon: const Icon(Icons.home_outlined),
+                  tooltip: 'Back to Home',
+                ),
           actions: [
             IconButton(
               onPressed: () => VoiceCommandsHelpSheet.show(
@@ -204,10 +204,10 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
         floatingActionButton: editorOnly || _showShared
             ? null
             : FloatingActionButton.extended(
-          onPressed: () => _open(null),
-          icon: const Icon(Icons.add),
-          label: const Text('New pack'),
-        ),
+                onPressed: () => _open(null),
+                icon: const Icon(Icons.add),
+                label: const Text('New pack'),
+              ),
       ),
     );
   }
@@ -240,9 +240,9 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
             duration: const Duration(milliseconds: 300),
             child: _editing
                 ? KeyedSubtree(
-              key: ValueKey(_draft.pack?.id ?? 'new'),
-              child: _buildEditor(),
-            )
+                    key: ValueKey(_draft.pack?.id ?? 'new'),
+                    child: _buildEditor(),
+                  )
                 : _PickPackHint(onNewPack: () => _open(null)),
           ),
         ),

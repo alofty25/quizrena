@@ -93,10 +93,10 @@ class _ResultsScreenState extends State<ResultsScreen> {
             leading: Navigator.of(context).canPop()
                 ? null
                 : IconButton(
-              tooltip: 'Back to Home',
-              icon: const Icon(Icons.home_outlined),
-              onPressed: () => AppRouter.goHome(context),
-            ),
+                    tooltip: 'Back to Home',
+                    icon: const Icon(Icons.home_outlined),
+                    onPressed: () => AppRouter.goHome(context),
+                  ),
             actions: [
               IconButton(
                 onPressed: () => VoiceCommandsHelpSheet.show(
@@ -261,7 +261,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
       listen: false,
     );
     final List<Question> questions =
-    gameViewModel != null && gameViewModel.questions.isNotEmpty
+        gameViewModel != null && gameViewModel.questions.isNotEmpty
         ? List<Question>.from(gameViewModel.questions)
         : widget.records.map((MatchAnswerRecord r) => r.question).toList();
     if (questions.isEmpty) return;

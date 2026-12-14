@@ -81,10 +81,10 @@ class _LeaderboardProfileScreenState extends State<LeaderboardProfileScreen> {
         leading: canPop
             ? null
             : IconButton(
-          tooltip: 'Back to Home',
-          icon: const Icon(Icons.home_outlined),
-          onPressed: () => AppRouter.goHome(context),
-        ),
+                tooltip: 'Back to Home',
+                icon: const Icon(Icons.home_outlined),
+                onPressed: () => AppRouter.goHome(context),
+              ),
         actions: [
           IconButton(
             onPressed: () => VoiceCommandsHelpSheet.show(

@@ -1,15 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
+import 'package:quizrena/core/services/voice_command_parser.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
+import 'package:quizrena/routes/app_router.dart';
 import 'package:quizrena/viewmodels/settings_viewmodel.dart';
 import 'package:quizrena/viewmodels/theme_viewmodel.dart';
+import 'package:quizrena/views/widgets/voice_command_button.dart';
+import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
 
 /// App settings screen: voice auto-read toggle and appearance mode.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   static const double _maxContentWidth = 640;
+
+  void _handleVoiceCommand(BuildContext context, VoiceCommandAction action) {
+    switch (action) {
+      case VoiceCommandAction.home:
+        AppRouter.goHome(context);
+      case VoiceCommandAction.help:
+        VoiceCommandsHelpSheet.show(
+          context,
+          screen: VoiceScreenContext.settings,
+        );
+      default:
+        break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +39,24 @@ class SettingsScreen extends StatelessWidget {
     final ColorScheme scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(
+        title: const Text('Settings'),
+        actions: [
+          IconButton(
+            onPressed: () => VoiceCommandsHelpSheet.show(
+              context,
+              screen: VoiceScreenContext.settings,
+            ),
+            icon: const Icon(Icons.help_outline),
+            tooltip: 'Voice commands',
+          ),
+          VoiceCommandButton(
+            screen: VoiceScreenContext.settings,
+            compact: true,
+            onCommand: (action) => _handleVoiceCommand(context, action),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
@@ -94,12 +129,12 @@ class SettingsScreen extends StatelessWidget {
                                   },
                                   onSelectionChanged:
                                       (Set<ThemeMode> selection) {
-                                        if (selection.isNotEmpty) {
-                                          themeViewModel.setThemeMode(
-                                            selection.first,
-                                          );
-                                        }
-                                      },
+                                    if (selection.isNotEmpty) {
+                                      themeViewModel.setThemeMode(
+                                        selection.first,
+                                      );
+                                    }
+                                  },
                                 ),
                               ),
                             ],

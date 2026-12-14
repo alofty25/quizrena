@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 
 /// Bottom action row: the 50/50 and skip lifelines plus the microphone
-/// button for voice answers.
+/// button for voice answers and commands.
 ///
 /// A `null` callback disables its button, which is how a used lifeline is
 /// shown.
@@ -12,12 +12,14 @@ class LifelineBar extends StatelessWidget {
     required this.onFiftyFifty,
     required this.onSkip,
     required this.onMic,
+    this.onMicLongPress,
     this.isListening = false,
   });
 
   final VoidCallback? onFiftyFifty;
   final VoidCallback? onSkip;
   final VoidCallback? onMic;
+  final VoidCallback? onMicLongPress;
   final bool isListening;
 
   @override
@@ -28,10 +30,10 @@ class LifelineBar extends StatelessWidget {
     );
     final ButtonStyle micStyle = isListening
         ? IconButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: scheme.error,
-            foregroundColor: scheme.onError,
-          )
+      minimumSize: const Size(48, 48),
+      backgroundColor: scheme.error,
+      foregroundColor: scheme.onError,
+    )
         : IconButton.styleFrom(minimumSize: const Size(48, 48));
 
     return Column(
@@ -61,13 +63,16 @@ class LifelineBar extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
-              IconButton.filled(
-                onPressed: onMic,
-                icon: Icon(
-                  isListening ? Icons.stop_rounded : Icons.mic_rounded,
+              GestureDetector(
+                onLongPress: onMicLongPress,
+                child: IconButton.filled(
+                  onPressed: onMic,
+                  icon: Icon(
+                    isListening ? Icons.stop_rounded : Icons.mic_rounded,
+                  ),
+                  tooltip: isListening ? 'Stop listening' : 'Answer by voice',
+                  style: micStyle,
                 ),
-                tooltip: isListening ? 'Stop listening' : 'Answer by voice',
-                style: micStyle,
               ),
             ],
           ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
+import 'package:quizrena/core/services/voice_command_parser.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/question_model.dart';
 import 'package:quizrena/data/repositories/difficulty_repository.dart';
@@ -18,6 +19,8 @@ import 'package:quizrena/routes/app_routes.dart';
 import 'package:quizrena/routes/route_guards.dart';
 import 'package:quizrena/viewmodels/game_viewmodel.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
+import 'package:quizrena/views/widgets/voice_command_button.dart';
+import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
 
 class GameSetupScreen extends StatelessWidget {
   const GameSetupScreen({super.key, this.mode = GameMode.solo});
@@ -28,13 +31,13 @@ class GameSetupScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (context) =>
-          GameSetupViewModel(
-              mode: mode,
-              repository: context.read<TriviaRepository?>(),
-              difficultyRepository: context.read<DifficultyRepository?>(),
-            )
-            ..loadCategories()
-            ..loadAdaptive(),
+      GameSetupViewModel(
+        mode: mode,
+        repository: context.read<TriviaRepository?>(),
+        difficultyRepository: context.read<DifficultyRepository?>(),
+      )
+        ..loadCategories()
+        ..loadAdaptive(),
       child: const _GameSetupView(),
     );
   }
@@ -54,8 +57,6 @@ class _GameSetupViewState extends State<_GameSetupView> {
     final config = vm.start();
     if (config == null) return;
 
-    // Real questions from the trivia repository; sample ones in tests that
-    // have no database
     final List<Question> questions;
     if (vm.repository == null) {
       questions = buildSampleQuestions(
@@ -100,6 +101,27 @@ class _GameSetupViewState extends State<_GameSetupView> {
     );
   }
 
+  Future<void> _handleVoiceCommand(
+      VoiceCommandAction action,
+      GameSetupViewModel vm,
+      ) async {
+    switch (action) {
+      case VoiceCommandAction.startGame:
+        if (!vm.isLoading) {
+          await _onStart(vm);
+        }
+      case VoiceCommandAction.home:
+        AppRouter.goHome(context);
+      case VoiceCommandAction.help:
+        VoiceCommandsHelpSheet.show(
+          context,
+          screen: VoiceScreenContext.gameSetup,
+        );
+      default:
+        break;
+    }
+  }
+
   List<Widget> _spaced(List<Widget> items, double gap) {
     return [
       for (var i = 0; i < items.length; i++) ...[
@@ -118,10 +140,10 @@ class _GameSetupViewState extends State<_GameSetupView> {
       title: 'Category',
       trailing: vm.isOffline
           ? Chip(
-              avatar: const Icon(Icons.cloud_off),
-              label: const Text('Offline'),
-              visualDensity: VisualDensity.compact,
-            )
+        avatar: const Icon(Icons.cloud_off),
+        label: const Text('Offline'),
+        visualDensity: VisualDensity.compact,
+      )
           : null,
       child: CategoryPicker(
         categories: vm.categories,
@@ -166,18 +188,18 @@ class _GameSetupViewState extends State<_GameSetupView> {
 
     final playersSection = vm.isPassAndPlay
         ? SetupSection(
-            title: 'Players',
-            child: PlayerNamesSection(key: _playersKey),
-          )
+      title: 'Players',
+      child: PlayerNamesSection(key: _playersKey),
+    )
         : null;
 
     final startButton = FilledButton.icon(
       onPressed: vm.isLoading ? null : () => _onStart(vm),
       icon: vm.isLoading
           ? const SizedBox.square(
-              dimension: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
+        dimension: 18,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      )
           : const Icon(Icons.play_arrow_rounded),
       label: const Text('Start'),
     );
@@ -190,10 +212,25 @@ class _GameSetupViewState extends State<_GameSetupView> {
         leading: canPop
             ? null
             : IconButton(
-                tooltip: 'Back to Home',
-                icon: const Icon(Icons.home_outlined),
-                onPressed: () => AppRouter.goHome(context),
-              ),
+          tooltip: 'Back to Home',
+          icon: const Icon(Icons.home_outlined),
+          onPressed: () => AppRouter.goHome(context),
+        ),
+        actions: [
+          IconButton(
+            onPressed: () => VoiceCommandsHelpSheet.show(
+              context,
+              screen: VoiceScreenContext.gameSetup,
+            ),
+            icon: const Icon(Icons.help_outline),
+            tooltip: 'Voice commands',
+          ),
+          VoiceCommandButton(
+            screen: VoiceScreenContext.gameSetup,
+            compact: true,
+            onCommand: (action) => _handleVoiceCommand(action, vm),
+          ),
+        ],
       ),
       body: SafeArea(
         child: LayoutBuilder(

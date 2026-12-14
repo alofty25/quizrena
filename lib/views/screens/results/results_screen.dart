@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
+import 'package:quizrena/core/services/voice_command_parser.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/match_answer_record.dart';
 import 'package:quizrena/data/models/question_model.dart';
@@ -15,6 +16,8 @@ import 'package:quizrena/views/screens/results/widgets/player_ranking_list.dart'
 import 'package:quizrena/views/screens/results/widgets/results_actions.dart';
 import 'package:quizrena/views/screens/results/widgets/review_list_item.dart';
 import 'package:quizrena/views/screens/results/widgets/score_summary_card.dart';
+import 'package:quizrena/views/widgets/voice_command_button.dart';
+import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
 
 typedef PlayerScore = ({String name, int score});
 
@@ -57,6 +60,29 @@ class _ResultsScreenState extends State<ResultsScreen> {
     return best;
   }
 
+  void _handleVoiceCommand(VoiceCommandAction action) {
+    switch (action) {
+      case VoiceCommandAction.playAgain:
+        _playAgain(context);
+      case VoiceCommandAction.home:
+        AppRouter.goHome(context);
+      case VoiceCommandAction.leaderboard:
+        RouteGuards.navigateGuarded(
+          context,
+          AppRoutes.leaderboardProfile,
+          featureName: 'Leaderboards & Profile',
+          fallbackBuilder: (_) => const LeaderboardProfileScreen(),
+        );
+      case VoiceCommandAction.help:
+        VoiceCommandsHelpSheet.show(
+          context,
+          screen: VoiceScreenContext.results,
+        );
+      default:
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -67,10 +93,25 @@ class _ResultsScreenState extends State<ResultsScreen> {
             leading: Navigator.of(context).canPop()
                 ? null
                 : IconButton(
-                    tooltip: 'Back to Home',
-                    icon: const Icon(Icons.home_outlined),
-                    onPressed: () => AppRouter.goHome(context),
-                  ),
+              tooltip: 'Back to Home',
+              icon: const Icon(Icons.home_outlined),
+              onPressed: () => AppRouter.goHome(context),
+            ),
+            actions: [
+              IconButton(
+                onPressed: () => VoiceCommandsHelpSheet.show(
+                  context,
+                  screen: VoiceScreenContext.results,
+                ),
+                icon: const Icon(Icons.help_outline),
+                tooltip: 'Voice commands',
+              ),
+              VoiceCommandButton(
+                screen: VoiceScreenContext.results,
+                compact: true,
+                onCommand: _handleVoiceCommand,
+              ),
+            ],
           ),
           body: SafeArea(
             child: LayoutBuilder(
@@ -93,7 +134,6 @@ class _ResultsScreenState extends State<ResultsScreen> {
     );
   }
 
-  // Phone: one scrolling column, actions pinned at the bottom
   Widget _buildPhoneLayout(BuildContext context) {
     return Column(
       children: [
@@ -135,7 +175,6 @@ class _ResultsScreenState extends State<ResultsScreen> {
     );
   }
 
-  // Tablet / landscape: summary on the left, review on the right
   Widget _buildWideLayout(BuildContext context) {
     return Padding(
       padding: AppSpacing.pagePadding,
@@ -222,10 +261,9 @@ class _ResultsScreenState extends State<ResultsScreen> {
       listen: false,
     );
     final List<Question> questions =
-        gameViewModel != null && gameViewModel.questions.isNotEmpty
+    gameViewModel != null && gameViewModel.questions.isNotEmpty
         ? List<Question>.from(gameViewModel.questions)
         : widget.records.map((MatchAnswerRecord r) => r.question).toList();
-
     if (questions.isEmpty) return;
 
     if (gameViewModel != null) {

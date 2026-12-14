@@ -8,6 +8,7 @@ import 'package:quizrena/core/services/microphone_permission_service.dart';
 import 'package:quizrena/core/services/speech_recognition_service.dart';
 import 'package:quizrena/core/services/tts_service.dart';
 import 'package:quizrena/core/services/voice_answer_parser.dart';
+import 'package:quizrena/core/services/voice_command_parser.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/match_answer_record.dart';
 import 'package:quizrena/data/models/question_model.dart';
@@ -25,6 +26,7 @@ import 'package:quizrena/views/screens/question/widgets/question_header.dart';
 import 'package:quizrena/views/screens/question/widgets/voice_status_banner.dart';
 import 'package:quizrena/views/screens/results/results_screen.dart';
 import 'package:quizrena/views/widgets/game_lifecycle_observer.dart';
+import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
 
 const String _sampleQuestion =
     'Which planet in the solar system has the most confirmed moons?';
@@ -35,15 +37,6 @@ const List<String> _sampleOptions = <String>[
   'Neptune',
 ];
 
-/// Question screen (screen 4): displays the active question from
-/// [GameViewModel], wires the rotation-safe countdown timer and app-lifecycle
-/// pause/resume observer, handles option selection/submission and lifelines,
-/// and transitions to [ResultsScreen] when the match finishes.
-///
-/// Reads the active question and its options (`A … B … C … D …`) aloud via
-/// [TtsService] when auto-read is enabled, stops immediately when the player
-/// answers, skips, or leaves, and supports answering by voice via
-/// [SpeechRecognitionService].
 class QuestionScreen extends StatefulWidget {
   const QuestionScreen({
     super.key,
@@ -72,8 +65,6 @@ class QuestionScreen extends StatefulWidget {
   final SpeechRecognitionService? speechService;
   final MicrophonePermissionService? permissionService;
 
-  /// Spec rule: answers sit in one column on phones and in a 2x2 grid on
-  /// tablets or in landscape.
   static bool useTwoColumns(BoxConstraints constraints) {
     return constraints.maxWidth >= Breakpoints.tablet ||
         constraints.maxWidth > constraints.maxHeight;
@@ -85,10 +76,9 @@ class QuestionScreen extends StatefulWidget {
 
 class _QuestionScreenState extends State<QuestionScreen>
     with WidgetsBindingObserver {
-  /// Widest the content grows on large tablets, so lines stay readable.
   static const double _maxContentWidth = 840;
   static const String _notUnderstoodMessage =
-      'Didn\'t catch that. Say "A", "option B", or the answer text.';
+      'Didn\'t catch that. Say "A", "option B", or a command.';
 
   GameViewModel? _ownedViewModel;
   late final GameViewModel _viewModel;
@@ -99,12 +89,9 @@ class _QuestionScreenState extends State<QuestionScreen>
   TtsService? _ttsService;
   SpeechRecognitionService? _speechService;
   MicrophonePermissionService? _permissionService;
-
   bool _autoReadEnabled = true;
   bool _hasInitializedSpeech = false;
 
-  /// Question last handed to text-to-speech, so a rotation does not read it
-  /// again but a new question is read.
   Question? _readQuestion;
   int _readIndex = -1;
 
@@ -122,6 +109,7 @@ class _QuestionScreenState extends State<QuestionScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+
     final GameViewModel? provided = Provider.of<GameViewModel?>(
       context,
       listen: false,
@@ -151,17 +139,17 @@ class _QuestionScreenState extends State<QuestionScreen>
 
   void _startFallbackGame() {
     final List<Question> questions =
-        widget.initialQuestions != null && widget.initialQuestions!.isNotEmpty
+    widget.initialQuestions != null && widget.initialQuestions!.isNotEmpty
         ? widget.initialQuestions!
         : widget.question != null
         ? <Question>[widget.question!]
         : <Question>[
-            buildInlineQuestion(
-              questionText: widget.questionText,
-              options: widget.options,
-              correctIndex: widget.correctIndex,
-            ),
-          ];
+      buildInlineQuestion(
+        questionText: widget.questionText,
+        options: widget.options,
+        correctIndex: widget.correctIndex,
+      ),
+    ];
     if (_viewModel.state == GameState.finished) {
       _viewModel.reset();
     }
@@ -174,10 +162,10 @@ class _QuestionScreenState extends State<QuestionScreen>
     _ttsService = widget.ttsService ?? _readOptional<TtsService>(context);
     _speechService =
         widget.speechService ??
-        _readOptional<SpeechRecognitionService>(context);
+            _readOptional<SpeechRecognitionService>(context);
     _permissionService =
         widget.permissionService ??
-        _readOptional<MicrophonePermissionService>(context);
+            _readOptional<MicrophonePermissionService>(context);
 
     final SettingsViewModel? settings = _watchOptional<SettingsViewModel>(
       context,
@@ -205,14 +193,13 @@ class _QuestionScreenState extends State<QuestionScreen>
     if (oldWidget.speechService != widget.speechService) {
       _speechService =
           widget.speechService ??
-          _readOptional<SpeechRecognitionService>(context);
+              _readOptional<SpeechRecognitionService>(context);
     }
     if (oldWidget.permissionService != widget.permissionService) {
       _permissionService =
           widget.permissionService ??
-          _readOptional<MicrophonePermissionService>(context);
+              _readOptional<MicrophonePermissionService>(context);
     }
-
     if (widget.autoReadEnabled != null &&
         widget.autoReadEnabled != _autoReadEnabled) {
       _autoReadEnabled = widget.autoReadEnabled!;
@@ -220,8 +207,6 @@ class _QuestionScreenState extends State<QuestionScreen>
         _stopSpeaking();
       }
     }
-
-    // A screen that runs its own game restarts it when given a new question
     if (_ownedViewModel != null && oldWidget.question != widget.question) {
       _viewModel.reset();
       _startFallbackGame();
@@ -254,8 +239,6 @@ class _QuestionScreenState extends State<QuestionScreen>
     super.dispose();
   }
 
-  /// Stops the old question's reading and voice input, and reads the new
-  /// question, whenever the active question changes.
   void _syncQuestionSpeech() {
     final Question? question = _viewModel.state == GameState.playing
         ? _viewModel.currentQuestion
@@ -264,6 +247,7 @@ class _QuestionScreenState extends State<QuestionScreen>
         _viewModel.currentIndex == _readIndex) {
       return;
     }
+
     final bool hadQuestion = _readQuestion != null;
     _readQuestion = question;
     _readIndex = _viewModel.currentIndex;
@@ -275,6 +259,7 @@ class _QuestionScreenState extends State<QuestionScreen>
       }
       _clearVoiceState();
     }
+
     if (question != null) {
       _scheduleSpeakIfEnabled();
     }
@@ -295,9 +280,9 @@ class _QuestionScreenState extends State<QuestionScreen>
     });
   }
 
-  void _speakCurrentQuestion() {
+  void _speakCurrentQuestion({bool force = false}) {
     final TtsService? tts = _ttsService;
-    if (tts == null || !_autoReadEnabled) {
+    if (tts == null || (!force && !_autoReadEnabled)) {
       return;
     }
     final String prompt = QuestionSpeechFormatter.format(
@@ -368,7 +353,6 @@ class _QuestionScreenState extends State<QuestionScreen>
     if (permissions == null) {
       return true;
     }
-
     final MicrophonePermissionState current = await permissions.checkStatus();
     if (!mounted) {
       return false;
@@ -382,7 +366,7 @@ class _QuestionScreenState extends State<QuestionScreen>
         return false;
       case MicrophonePermissionState.denied:
         final bool shouldRequest =
-            await MicrophonePermissionDialog.showRationale(context);
+        await MicrophonePermissionDialog.showRationale(context);
         if (!mounted || !shouldRequest) {
           return false;
         }
@@ -407,8 +391,8 @@ class _QuestionScreenState extends State<QuestionScreen>
   }
 
   Future<void> _promptOpenSettings(
-    MicrophonePermissionService permissions,
-  ) async {
+      MicrophonePermissionService permissions,
+      ) async {
     final bool open = await MicrophonePermissionDialog.showSettingsPrompt(
       context,
     );
@@ -421,12 +405,10 @@ class _QuestionScreenState extends State<QuestionScreen>
     if (!mounted || _handledVoiceResult) {
       return;
     }
-
     if (!transcript.isFinal) {
       setState(() => _partialTranscript = transcript.words);
       return;
     }
-
     _applyFinalTranscript(transcript);
   }
 
@@ -439,7 +421,6 @@ class _QuestionScreenState extends State<QuestionScreen>
         setState(() => _isListening = false);
         return;
       }
-
       if (_partialTranscript.trim().isNotEmpty) {
         _applyFinalTranscript(
           SpeechTranscript(words: _partialTranscript, isFinal: true),
@@ -480,6 +461,21 @@ class _QuestionScreenState extends State<QuestionScreen>
       transcript.words,
       ...transcript.alternates,
     ];
+
+    final VoiceCommandAction? command = VoiceCommandParser.parseWithAlternates(
+      candidates,
+      screen: VoiceScreenContext.question,
+    );
+
+    if (command != null) {
+      setState(() {
+        _isListening = false;
+        _partialTranscript = '';
+      });
+      _executeVoiceCommand(command);
+      return;
+    }
+
     final List<String> options = _activeOptions;
     final VoiceAnswerMatch? match = VoiceAnswerParser.parseWithAlternates(
       candidates,
@@ -502,6 +498,47 @@ class _QuestionScreenState extends State<QuestionScreen>
     }
 
     _showNotUnderstoodPrompt();
+  }
+
+  void _executeVoiceCommand(VoiceCommandAction action) {
+    switch (action) {
+      case VoiceCommandAction.repeatQuestion:
+        _clearVoiceState();
+        if (_ttsService == null) {
+          _setVoiceFeedback(
+            'Text-to-speech is not available right now.',
+            canRetry: false,
+          );
+        } else {
+          _speakCurrentQuestion(force: true);
+        }
+      case VoiceCommandAction.fiftyFifty:
+        if (_viewModel.isFiftyFiftyAvailable &&
+            (_viewModel.currentQuestion?.incorrectAnswers.length ?? 0) >= 2) {
+          _clearVoiceState();
+          _useFiftyFifty();
+        } else {
+          _setVoiceFeedback('50/50 is not available.', canRetry: false);
+        }
+      case VoiceCommandAction.skip:
+        if (_viewModel.isSkipAvailable) {
+          _clearVoiceState();
+          _useSkip();
+        } else {
+          _setVoiceFeedback('Skip has already been used.', canRetry: false);
+        }
+      case VoiceCommandAction.home:
+        _clearVoiceState();
+        _onClose();
+      case VoiceCommandAction.help:
+        _clearVoiceState();
+        VoiceCommandsHelpSheet.show(
+          context,
+          screen: VoiceScreenContext.question,
+        );
+      default:
+        break;
+    }
   }
 
   Future<void> _stopListeningByUser() async {
@@ -573,12 +610,10 @@ class _QuestionScreenState extends State<QuestionScreen>
       _openResults();
       return;
     }
-
     if (recordCount < _lastObservedRecordCount) {
       _lastObservedRecordCount = recordCount;
       return;
     }
-
     if (recordCount > _lastObservedRecordCount) {
       _lastObservedRecordCount = recordCount;
       final MatchAnswerRecord last = _viewModel.answerRecords.last;
@@ -589,7 +624,6 @@ class _QuestionScreenState extends State<QuestionScreen>
           : last.isCorrect
           ? 'Correct! +${last.pointsEarned} pts'
           : 'Wrong — Correct answer: ${last.question.correctAnswer}';
-
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -611,8 +645,6 @@ class _QuestionScreenState extends State<QuestionScreen>
     return AnswerState.idle;
   }
 
-  // Shared answer handler for option taps and voice answers: the first
-  // choice selects, choosing the selected option again submits it.
   void _onOptionTap(String option) {
     if (_viewModel.state != GameState.playing) return;
     if (_viewModel.eliminatedOptions.contains(option)) return;
@@ -670,10 +702,10 @@ class _QuestionScreenState extends State<QuestionScreen>
       _exitScreen();
       return;
     }
-
     _showingLeaveDialog = true;
     _stopSpeaking();
     _cancelListening();
+
     final bool wasRunning = !_viewModel.isPaused;
     if (wasRunning) {
       _viewModel.pauseTimer();
@@ -725,6 +757,7 @@ class _QuestionScreenState extends State<QuestionScreen>
     _navigatedToResults = true;
     _stopSpeaking();
     _cancelListening();
+
     final List<MatchAnswerRecord> records = List<MatchAnswerRecord>.from(
       _viewModel.answerRecords,
     );
@@ -733,8 +766,7 @@ class _QuestionScreenState extends State<QuestionScreen>
 
     final bool hasNamedRoutes =
         context.findAncestorWidgetOfExactType<MaterialApp>()?.onGenerateRoute !=
-        null;
-
+            null;
     if (hasNamedRoutes) {
       Navigator.of(context).pushReplacementNamed<void, void>(
         AppRoutes.results,
@@ -763,7 +795,6 @@ class _QuestionScreenState extends State<QuestionScreen>
   @override
   Widget build(BuildContext context) {
     final int firstLabel = 'A'.codeUnitAt(0);
-
     return GameLifecycleObserver(
       viewModel: _viewModel,
       child: ListenableBuilder(
@@ -772,10 +803,9 @@ class _QuestionScreenState extends State<QuestionScreen>
           final bool isFinished = _viewModel.state == GameState.finished;
           final Question? activeQuestion =
               _viewModel.currentQuestion ??
-              (_viewModel.answerRecords.isNotEmpty
-                  ? _viewModel.answerRecords.last.question
-                  : null);
-
+                  (_viewModel.answerRecords.isNotEmpty
+                      ? _viewModel.answerRecords.last.question
+                      : null);
           if (activeQuestion == null) {
             return const Scaffold(
               body: Center(child: CircularProgressIndicator()),
@@ -789,8 +819,8 @@ class _QuestionScreenState extends State<QuestionScreen>
               : _viewModel.currentIndex + 1;
           final bool canFiftyFifty =
               !isFinished &&
-              _viewModel.isFiftyFiftyAvailable &&
-              activeQuestion.incorrectAnswers.length >= 2;
+                  _viewModel.isFiftyFiftyAvailable &&
+                  activeQuestion.incorrectAnswers.length >= 2;
           final bool canSkip = !isFinished && _viewModel.isSkipAvailable;
 
           return PopScope(
@@ -830,14 +860,12 @@ class _QuestionScreenState extends State<QuestionScreen>
                                 onClose: _onClose,
                               ),
                             ),
-                            // Only this area scrolls, so the header and lifelines
-                            // stay visible and long text can never overflow.
                             Expanded(
                               child: SingleChildScrollView(
                                 padding: AppSpacing.pagePadding,
                                 child: Column(
                                   crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
+                                  CrossAxisAlignment.stretch,
                                   children: <Widget>[
                                     QuestionCard(text: activeQuestion.question),
                                     const SizedBox(height: AppSpacing.md),
@@ -856,7 +884,7 @@ class _QuestionScreenState extends State<QuestionScreen>
                                             onTap: isFinished
                                                 ? null
                                                 : () =>
-                                                      _onOptionTap(options[i]),
+                                                _onOptionTap(options[i]),
                                           ),
                                       ],
                                     ),
@@ -866,26 +894,26 @@ class _QuestionScreenState extends State<QuestionScreen>
                                       ),
                                       curve: Curves.easeOutCubic,
                                       child:
-                                          !isFinished &&
-                                              _viewModel.selectedOption != null
+                                      !isFinished &&
+                                          _viewModel.selectedOption != null
                                           ? Padding(
-                                              padding: const EdgeInsets.only(
-                                                top: AppSpacing.lg,
-                                              ),
-                                              child: FilledButton.icon(
-                                                onPressed:
-                                                    _submitSelectedAnswer,
-                                                icon: const Icon(
-                                                  Icons.check_rounded,
-                                                ),
-                                                label: const Text(
-                                                  'Submit answer',
-                                                ),
-                                              ),
-                                            )
+                                        padding: const EdgeInsets.only(
+                                          top: AppSpacing.lg,
+                                        ),
+                                        child: FilledButton.icon(
+                                          onPressed:
+                                          _submitSelectedAnswer,
+                                          icon: const Icon(
+                                            Icons.check_rounded,
+                                          ),
+                                          label: const Text(
+                                            'Submit answer',
+                                          ),
+                                        ),
+                                      )
                                           : const SizedBox(
-                                              width: double.infinity,
-                                            ),
+                                        width: double.infinity,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -897,6 +925,10 @@ class _QuestionScreenState extends State<QuestionScreen>
                               feedbackMessage: _voiceFeedback,
                               onStop: _stopListeningByUser,
                               onRetry: _canRetryVoice ? _onMicTap : null,
+                              onHelp: () => VoiceCommandsHelpSheet.show(
+                                context,
+                                screen: VoiceScreenContext.question,
+                              ),
                               onDismiss: _clearVoiceState,
                             ),
                             LifelineBar(
@@ -905,6 +937,10 @@ class _QuestionScreenState extends State<QuestionScreen>
                                   : null,
                               onSkip: canSkip ? _useSkip : null,
                               onMic: isFinished ? null : _onMicTap,
+                              onMicLongPress: () => VoiceCommandsHelpSheet.show(
+                                context,
+                                screen: VoiceScreenContext.question,
+                              ),
                               isListening: _isListening,
                             ),
                           ],

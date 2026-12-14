@@ -17,4 +17,7 @@ class StorageKeys {
 
   /// Persisted toggle for automatically reading questions and options aloud.
   static const String autoReadQuestions = 'auto_read_questions';
+
+  /// Open Trivia DB session token used to avoid repeat questions.
+  static const String triviaSessionToken = 'trivia_session_token';
 }

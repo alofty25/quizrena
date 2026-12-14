@@ -93,3 +93,6 @@ key.properties
 # Test coverage and logs
 coverage/
 test_scripts/logs/
+
+# Office lock files
+~$*

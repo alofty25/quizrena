@@ -46,6 +46,9 @@ class ChatViewModel extends ChangeNotifier {
 
   bool get isSleeping => _status == ChatStatus.sleeping;
 
+  /// Waiting for the first words of a reply.
+  bool get isWaiting => _status == ChatStatus.typing && _messages.last.isUser;
+
   /// The text field is usable. Off only when Qiri is offline.
   bool get canType => _status != ChatStatus.sleeping;
 
@@ -127,19 +130,29 @@ class ChatViewModel extends ChangeNotifier {
     _status = ChatStatus.typing;
     _notify();
 
-    final ChatResult result = await repository.ask(messages);
-    if (_disposed) {
-      return;
+    await for (final ChatResult result in repository.ask(messages)) {
+      // Leaving the loop also stops the model
+      if (_disposed) {
+        return;
+      }
+      _handle(result);
+      _notify();
     }
+  }
 
+  void _handle(ChatResult result) {
     switch (result) {
+      case ChatPartial(:final String text):
+        _setReply(text);
       case ChatSuccess(:final String reply):
-        _add(ChatRole.assistant, reply);
+        _setReply(reply);
         _status = ChatStatus.online;
         _react(QiriPose.solved);
       case ChatFailure(reason: ChatFailureReason.unreachable):
+        _dropReplyFromHistory();
         _status = ChatStatus.sleeping;
       case ChatFailure(reason: ChatFailureReason.badResponse):
+        _dropReplyFromHistory();
         _add(
           ChatRole.assistant,
           'Hmm, I got a little confused. Could you ask that again?',
@@ -152,7 +165,6 @@ class ChatViewModel extends ChangeNotifier {
     if (_status == ChatStatus.online) {
       _restartIdleTimer();
     }
-    _notify();
   }
 
   @override
@@ -160,6 +172,22 @@ class ChatViewModel extends ChangeNotifier {
     _disposed = true;
     _cancelTimers();
     super.dispose();
+  }
+
+  // The first piece adds Qiri's message, later ones replace its text
+  void _setReply(String text) {
+    if (_messages.last.isUser) {
+      _add(ChatRole.assistant, text);
+    } else {
+      _messages.last = _messages.last.copyWith(text: text);
+    }
+  }
+
+  // A reply that was cut off stays on screen but is not sent to the model
+  void _dropReplyFromHistory() {
+    if (!_messages.last.isUser) {
+      _messages.last = _messages.last.copyWith(isError: true);
+    }
   }
 
   void _add(ChatRole role, String text, {bool isError = false}) {

@@ -17,6 +17,12 @@ sealed class ChatResult {
   const ChatResult();
 }
 
+/// The reply so far, while Qiri is still writing.
+class ChatPartial extends ChatResult {
+  const ChatPartial(this.text);
+  final String text;
+}
+
 class ChatSuccess extends ChatResult {
   const ChatSuccess(this.reply);
   final String reply;
@@ -70,9 +76,12 @@ Quizrena facts:
     }
   }
 
-  Future<ChatResult> ask(List<ChatMessage> history) async {
+  /// Emits a [ChatPartial] as the reply grows, then ends with one
+  /// [ChatSuccess] or [ChatFailure].
+  Stream<ChatResult> ask(List<ChatMessage> history) async* {
     if (!_service.config.isConfigured) {
-      return const ChatFailure(ChatFailureReason.unreachable);
+      yield const ChatFailure(ChatFailureReason.unreachable);
+      return;
     }
 
     final List<ChatMessage> real = history
@@ -87,18 +96,23 @@ Quizrena facts:
     ];
 
     try {
-      final String reply = await _service.complete(messages);
-      if (reply.isEmpty) {
-        return const ChatFailure(ChatFailureReason.badResponse);
+      String reply = '';
+      await for (final String piece in _service.streamReply(messages)) {
+        reply += piece;
+        if (reply.trim().isNotEmpty) {
+          yield ChatPartial(reply.trim());
+        }
       }
-      return ChatSuccess(reply);
+      yield reply.trim().isEmpty
+          ? const ChatFailure(ChatFailureReason.badResponse)
+          : ChatSuccess(reply.trim());
     } on DioException catch (error) {
       debugPrint('Qiri request failed: ${error.type.name}');
-      return ChatFailure(_reasonFor(error));
+      yield ChatFailure(_reasonFor(error));
     } catch (error) {
       // Missing fields or wrong types in the JSON
       debugPrint('Qiri reply could not be read: $error');
-      return const ChatFailure(ChatFailureReason.badResponse);
+      yield const ChatFailure(ChatFailureReason.badResponse);
     }
   }
 

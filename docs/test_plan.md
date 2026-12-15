@@ -88,8 +88,28 @@
   - `saves finished solo match, answers, and enqueues pending leaderboard score`
   - `returns history newest-first across multiple solo games`
   - `two matches finished at the same moment get different ids`
+  - `saves the first attempt and queues its result`
+  - `a second attempt does not change the recorded result`
+  - `two attempts saved at the same time keep one`
+  - `another player on this phone has their own first attempt`
+  - `another challenge counts separately`
   - `rejects invalid question counts outside [5, 50]`
   - `isoWeekKey formats standard and year-boundary UTC dates accurately`
+- `firestore_score_data_source_test.dart` (the real upload code against `fake_cloud_firestore`):
+  - `uploading the same score twice leaves one entry`
+  - `a retry does not change the saved score`
+  - `forcing a queued score to upload again leaves one entry`
+  - `never replaces a score of another player`
+  - `a lower or equal score does not replace it`
+  - `a higher score replaces it`
+  - `every player and week has its own best score`
+  - `a second attempt does not change the result`
+  - `every player has their own result`
+  - `challenge scores stay off the leaderboards`
+  - `a saved challenge match is uploaded through the queue`
+  - `saves what the leaderboards need`
+  - `an unreachable server is a connection error`
+  - `a refused write is not a connection error`
 - `score_sync_repository_test.dart` (in-memory SQLite, fake Firestore):
   - `uploads the oldest score first and marks it submitted`
   - `keeps the best score of the week`

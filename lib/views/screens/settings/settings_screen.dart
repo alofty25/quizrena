@@ -4,12 +4,15 @@ import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/services/voice_command_parser.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/routes/app_router.dart';
+import 'package:quizrena/viewmodels/question_language_viewmodel.dart';
 import 'package:quizrena/viewmodels/settings_viewmodel.dart';
 import 'package:quizrena/viewmodels/theme_viewmodel.dart';
+import 'package:quizrena/views/screens/settings/widgets/question_language_card.dart';
 import 'package:quizrena/views/widgets/voice_command_button.dart';
 import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
 
-/// App settings screen: voice auto-read toggle and appearance mode.
+/// App settings screen: voice auto-read toggle, questions language and
+/// appearance mode.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -35,6 +38,8 @@ class SettingsScreen extends StatelessWidget {
     final ThemeViewModel? themeViewModel = _watchOptional<ThemeViewModel>(
       context,
     );
+    final bool hasQuestionLanguage =
+        _watchOptional<QuestionLanguageViewModel>(context) != null;
     final TextTheme textTheme = Theme.of(context).textTheme;
     final ColorScheme scheme = Theme.of(context).colorScheme;
 
@@ -87,6 +92,17 @@ class SettingsScreen extends StatelessWidget {
                         onChanged: settings.setAutoReadQuestions,
                       ),
                     ),
+                    if (hasQuestionLanguage) ...<Widget>[
+                      const SizedBox(height: AppSpacing.lg),
+                      Text(
+                        'Questions',
+                        style: textTheme.titleSmall?.copyWith(
+                          color: scheme.primary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      const QuestionLanguageCard(),
+                    ],
                     if (themeViewModel != null) ...<Widget>[
                       const SizedBox(height: AppSpacing.lg),
                       Text(

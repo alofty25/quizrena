@@ -8,6 +8,7 @@ import 'core/game/difficulty_model.dart';
 import 'core/services/auth_session.dart';
 import 'core/services/flutter_tts_service.dart';
 import 'core/services/microphone_permission_service.dart';
+import 'core/services/ml_kit_translator_service.dart';
 import 'core/services/speech_recognition_service.dart';
 import 'core/services/speech_to_text_service.dart';
 import 'core/services/tts_service.dart';
@@ -20,12 +21,14 @@ import 'data/datasources/remote/trivia_api.dart';
 import 'data/repositories/chat_repository.dart';
 import 'data/repositories/difficulty_repository.dart';
 import 'data/repositories/home_repository.dart';
+import 'data/repositories/translation_repository.dart';
 import 'data/repositories/trivia_repository.dart';
 import 'firebase_options.dart';
 import 'routes/app_router.dart';
 import 'routes/app_routes.dart';
 import 'viewmodels/auth_session_viewmodel.dart';
 import 'viewmodels/game_viewmodel.dart';
+import 'viewmodels/question_language_viewmodel.dart';
 import 'viewmodels/settings_viewmodel.dart';
 import 'viewmodels/theme_viewmodel.dart';
 
@@ -40,6 +43,12 @@ Future<void> main() async {
 
   final SettingsViewModel settingsViewModel = SettingsViewModel();
   await settingsViewModel.loadSettings();
+
+  final QuestionLanguageViewModel questionLanguageViewModel =
+      QuestionLanguageViewModel(
+        repository: TranslationRepository(translator: MlKitTranslatorService()),
+      );
+  await questionLanguageViewModel.loadLanguage();
 
   // Created on first launch, upgraded when the schema version goes up,
   // encrypted with a key kept in the Android Keystore
@@ -60,6 +69,7 @@ Future<void> main() async {
     QuizrenaApp(
       themeViewModel: themeViewModel,
       settingsViewModel: settingsViewModel,
+      questionLanguageViewModel: questionLanguageViewModel,
       database: database,
       difficultyModel: difficultyModel,
       authSession: authSession,
@@ -74,6 +84,7 @@ class QuizrenaApp extends StatefulWidget {
     super.key,
     required this.themeViewModel,
     this.settingsViewModel,
+    this.questionLanguageViewModel,
     this.database,
     this.difficultyModel,
     this.authSession,
@@ -86,6 +97,7 @@ class QuizrenaApp extends StatefulWidget {
 
   final ThemeViewModel themeViewModel;
   final SettingsViewModel? settingsViewModel;
+  final QuestionLanguageViewModel? questionLanguageViewModel;
   final AppDatabase? database;
   final DifficultyModel? difficultyModel;
   final AuthSessionViewModel? authSession;
@@ -142,6 +154,8 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
     final AppDatabase? database = widget.database;
     final DifficultyModel? difficultyModel = widget.difficultyModel;
     final SettingsViewModel? settingsViewModel = widget.settingsViewModel;
+    final QuestionLanguageViewModel? questionLanguageViewModel =
+        widget.questionLanguageViewModel;
 
     return MultiProvider(
       providers: [
@@ -198,6 +212,10 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
         if (settingsViewModel != null)
           ChangeNotifierProvider<SettingsViewModel>.value(
             value: settingsViewModel,
+          ),
+        if (questionLanguageViewModel != null)
+          ChangeNotifierProvider<QuestionLanguageViewModel>.value(
+            value: questionLanguageViewModel,
           ),
         ChangeNotifierProvider<AuthSessionViewModel>.value(value: _authSession),
         ChangeNotifierProvider<GameViewModel>.value(value: _gameViewModel),

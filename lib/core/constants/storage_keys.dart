@@ -18,6 +18,9 @@ class StorageKeys {
   /// Persisted toggle for automatically reading questions and options aloud.
   static const String autoReadQuestions = 'auto_read_questions';
 
+  /// Language the questions are shown in (`english` | `arabic`).
+  static const String questionLanguage = 'question_language';
+
   /// Open Trivia DB session token used to avoid repeat questions.
   static const String triviaSessionToken = 'trivia_session_token';
 }

@@ -105,6 +105,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           children: [
             TextFormField(
               controller: _nicknameController,
+              validator: AuthValidators.validateNickname,
               decoration: const InputDecoration(
                 labelText: 'Nickname',
                 prefixIcon: Icon(Icons.person),

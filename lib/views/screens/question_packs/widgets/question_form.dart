@@ -82,6 +82,13 @@ class QuestionForm extends StatelessWidget {
                     color: colors.onSurfaceVariant,
                   ),
                 ),
+                if (draft.formStarted && draft.questionError != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    draft.questionError!,
+                    style: textTheme.bodySmall?.copyWith(color: colors.error),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.md),
                 Wrap(
                   alignment: WrapAlignment.end,

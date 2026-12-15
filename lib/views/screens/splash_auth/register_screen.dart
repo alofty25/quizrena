@@ -24,22 +24,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _hidePassword = true;
   bool _busy = false;
 
+  // Kept in the Firebase account, so it is still there after a restart.
+  // The account already exists here, so a failure must not stop the player.
+  Future<void> _saveNickname(User? user, String nickname) async {
+    if (user == null || nickname.isEmpty) return;
+    try {
+      await user.updateDisplayName(nickname);
+    } on FirebaseException catch (e) {
+      debugPrint('Could not save the nickname: ${e.code}');
+    }
+  }
+
   Future<void> _register() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _busy = true);
     try {
-      await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-      );
+      final UserCredential credential = await FirebaseAuth.instance
+          .createUserWithEmailAndPassword(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          );
+      final String nickname = _nicknameController.text.trim();
+      await _saveNickname(credential.user, nickname);
       if (!mounted) return;
       final AuthSessionViewModel? authSession =
           Provider.of<AuthSessionViewModel?>(context, listen: false);
-      final String nickname = _nicknameController.text.trim();
       authSession?.markAuthenticated(
         displayName: nickname.isNotEmpty
             ? nickname
             : _emailController.text.trim(),
+        nickname: nickname,
       );
       final NavigatorState navigator = Navigator.of(context);
       final bool hasNamedRoutes =

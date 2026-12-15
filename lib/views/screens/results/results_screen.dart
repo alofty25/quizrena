@@ -13,6 +13,7 @@ import 'package:quizrena/routes/app_routes.dart';
 import 'package:quizrena/routes/route_guards.dart';
 import 'package:quizrena/viewmodels/auth_session_viewmodel.dart';
 import 'package:quizrena/viewmodels/game_viewmodel.dart';
+import 'package:quizrena/viewmodels/sync_view_model.dart';
 import 'package:quizrena/views/screens/leaderboard_profile/leaderboard_profile_screen.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
 import 'package:quizrena/views/screens/results/widgets/fireworks_overlay.dart';
@@ -21,6 +22,7 @@ import 'package:quizrena/views/screens/results/widgets/results_actions.dart';
 import 'package:quizrena/views/screens/results/widgets/review_list_item.dart';
 import 'package:quizrena/views/screens/results/widgets/score_summary_card.dart';
 import 'package:quizrena/views/widgets/prepare_round.dart';
+import 'package:quizrena/views/widgets/sync_status_banner.dart';
 import 'package:quizrena/views/widgets/voice_command_button.dart';
 import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
 
@@ -96,6 +98,11 @@ class _ResultsScreenState extends State<ResultsScreen> {
       authSession = null;
     }
 
+    final SyncViewModel? sync = Provider.of<SyncViewModel?>(
+      context,
+      listen: false,
+    );
+
     _persistedSoloMatch = true;
     final String playerId = authSession?.userId ?? 'guest-local';
     final String displayName = authSession?.displayName ?? widget.playerName;
@@ -113,6 +120,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
         usedSkip: widget.usedSkip,
         difficulty: widget.difficulty,
       );
+      unawaited(sync?.sync());
     } on Object catch (error) {
       debugPrint('Failed to persist solo match result: $error');
     }
@@ -213,7 +221,11 @@ class _ResultsScreenState extends State<ResultsScreen> {
             slivers: [
               SliverPadding(
                 padding: AppSpacing.pagePadding,
-                sliver: SliverToBoxAdapter(child: _buildSummary()),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    children: [const SyncStatusBanner(), _buildSummary()],
+                  ),
+                ),
               ),
               if (widget.players != null)
                 SliverPadding(
@@ -258,6 +270,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
               padding: AppSpacing.horizontal(AppSpacing.sm),
               child: Column(
                 children: [
+                  const SyncStatusBanner(),
                   _buildSummary(),
                   if (widget.players != null) ...[
                     const SizedBox(height: AppSpacing.lg),

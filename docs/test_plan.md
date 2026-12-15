@@ -26,6 +26,7 @@
 | `test/widget/settings_screen_test.dart` | `toggling Auto-read questions updates viewmodel and persists`, `builds cleanly in dark theme`, `HomeScreen settings icon opens SettingsScreen`, `ProfileTab settings entry opens SettingsScreen` |
 | `test/widget/question_tts_test.dart` | `reads question and A..D options in stable shuffled order when auto-read is on`, `does not speak when auto-read setting is off`, `stops speaking immediately when an answer is chosen`, `stops speaking immediately when player skips or leaves`, `does not re-read on rotation and reads when question updates` |
 | `test/widget/question_voice_test.dart` | `saying "option B" selects the second option and stops TTS`, `saying the answer text selects the matching option in shuffled order`, `shows friendly retry prompt when spoken input is not understood`, `shows microphone explanation dialog before requesting denied permission`, `prompts to open settings when microphone permission is permanently denied`, `cancels active listening when leaving the screen` |
+| `test/widget/sync_status_banner_test.dart` | `Home shows waiting scores and retries on tap`, `Home shows it on a tablet in the dark theme`, `Results shows waiting scores and retries on tap`, `Results shows it on a tablet in the dark theme`, `Results starts a sync after saving the match` |
 | `test/widget/rotation_timer_widget_test.dart` | `preserves remaining time, score, selected answer, and question index across portrait -> landscape rotation`, `GameLifecycleObserver pauses timer when backgrounded and resumes with exact remaining time` |
 
 ## 3. Unit Tests (`test/unit/`)
@@ -86,8 +87,35 @@
 - `match_repository_test.dart`:
   - `saves finished solo match, answers, and enqueues pending leaderboard score`
   - `returns history newest-first across multiple solo games`
+  - `two matches finished at the same moment get different ids`
   - `rejects invalid question counts outside [5, 50]`
   - `isoWeekKey formats standard and year-boundary UTC dates accurately`
+- `score_sync_repository_test.dart` (in-memory SQLite, fake Firestore):
+  - `uploads the oldest score first and marks it submitted`
+  - `keeps the best score of the week`
+  - `guests and other accounts stay queued`
+  - `a connection error stops the run and keeps the scores`
+  - `a refused score does not block the next one`
+  - `a failed score waits its turn unless told to ignore it`
+  - `a failed score is due again after the wait`
+  - `the wait doubles up to 15 minutes`
+  - `never uploads the name stored with the match`
+  - `nicknames keep to 3-15 characters`
+  - `a score queued before the app was killed is still uploaded`
+  - `a score is not counted twice if the app closes mid-upload`
+- `sync_view_model_test.dart` (fake connectivity and Firestore):
+  - `uploads on app start`
+  - `offline scores wait, then upload when the connection returns`
+  - `a reconnect does not wait for the backoff`
+  - `retryNow does not wait for the backoff`
+  - `uploads after login, and only that player's scores`
+  - `signing out hides the waiting scores`
+  - `uploads when the app is resumed`
+  - `a locked database stops the sync without an error`
+  - `a resume during a run that fails is not lost`
+  - `a failed score is retried when its wait is over`
+  - `calls during an upload share one run and miss no score`
+- `score_upload_test.dart`, `connectivity_service_test.dart`, `uuid_test.dart`, `auth_session_viewmodel_test.dart`: weekly best rule, online check, id format, nickname never falls back to the email.
 - `tts_service_test.dart`: `QuestionSpeechFormatter`, `SettingsViewModel`, `FlutterTtsService`.
 - `voice_answer_parser_test.dart`, `speech_recognition_service_test.dart`: Voice answer parser phrasings/ambiguity/no-match, speech & microphone permission wrappers.
 

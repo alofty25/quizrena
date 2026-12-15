@@ -20,6 +20,16 @@ class ChatMessage {
 
   bool get isUser => role == ChatRole.user;
 
+  ChatMessage copyWith({String? text, bool? isError}) {
+    return ChatMessage(
+      id: id,
+      role: role,
+      text: text ?? this.text,
+      createdAt: createdAt,
+      isError: isError ?? this.isError,
+    );
+  }
+
   /// The OpenAI chat format llama-server expects.
   Map<String, String> toJson() => {'role': role.name, 'content': text};
 }

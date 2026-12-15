@@ -233,8 +233,10 @@ void main() {
         initialUserId: 'itest-player-mock-api',
         initialDisplayName: 'SoloTester',
       );
+      final DateTime fixedNow = DateTime.utc(2026, 12, 15, 16, 0);
       final GameViewModel gameViewModel = GameViewModel(
         random: Random(7),
+        clock: () => fixedNow,
         enableAutoTimer: false,
       );
       final TriviaRepository triviaRepository = TriviaRepository(
@@ -289,10 +291,17 @@ void main() {
         expect(find.text(fixture.question), findsOneWidget);
 
         if (i == 1) {
+          // Clear Q1's feedback SnackBar so the bottom lifeline bar is unobscured
+          ScaffoldMessenger.of(
+            tester.element(find.byType(QuestionScreen)),
+          ).clearSnackBars();
+          await tester.pumpAndSettle();
+
           final Finder fiftyFifty = find.text('50/50');
           await tester.ensureVisible(fiftyFifty);
           await tester.tap(fiftyFifty);
           await tester.pumpAndSettle();
+          expect(gameViewModel.hasUsedFiftyFifty, isTrue);
         }
 
         final String choice = i < 4
@@ -385,8 +394,10 @@ void main() {
         initialUserId: 'itest-player-offline',
         initialDisplayName: 'OfflineSolo',
       );
+      final DateTime fixedNow = DateTime.utc(2026, 12, 15, 16, 0);
       final GameViewModel gameViewModel = GameViewModel(
         random: Random(9),
+        clock: () => fixedNow,
         enableAutoTimer: false,
       );
       final TriviaRepository triviaRepository = TriviaRepository(

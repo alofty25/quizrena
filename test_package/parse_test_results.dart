@@ -42,6 +42,7 @@ Future<void> main(List<String> args) async {
   final Map<int, String> suitePaths = <int, String>{};
   final Map<int, _TestInfo> tests = <int, _TestInfo>{};
   final Map<int, List<String>> testErrors = <int, List<String>>{};
+  final Map<int, List<String>> testPrints = <int, List<String>>{};
 
   int passed = 0;
   int failed = 0;
@@ -90,6 +91,12 @@ Future<void> main(List<String> args) async {
             suiteId: suiteId,
             startTimeMs: eventTime,
           );
+        }
+      } else if (type == 'print') {
+        final int testId = _asInt(decoded['testID']);
+        final String message = (decoded['message'] as String?) ?? '';
+        if (message.trim().isNotEmpty) {
+          testPrints.putIfAbsent(testId, () => <String>[]).add(message);
         }
       } else if (type == 'error') {
         final int testId = _asInt(decoded['testID']);
@@ -149,6 +156,16 @@ Future<void> main(List<String> args) async {
         emitLine('[$ts] [$status] $suitePath :: $testName (${durationMs}ms)');
 
         if (status == 'FAIL') {
+          final List<String>? prints = testPrints[testId];
+          if (prints != null && prints.isNotEmpty) {
+            for (final String msg in prints) {
+              for (final String msgLine in msg.split('\n')) {
+                if (msgLine.trim().isNotEmpty) {
+                  emitLine('[$ts]        $msgLine');
+                }
+              }
+            }
+          }
           final List<String>? errs = testErrors[testId];
           if (errs != null && errs.isNotEmpty) {
             for (final String err in errs) {

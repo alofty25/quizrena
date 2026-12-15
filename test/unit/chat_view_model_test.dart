@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quizrena/data/models/chat_message.dart';
@@ -161,6 +165,90 @@ void main() {
     });
   });
 
+  group('ChatViewModel while a reply streams in', () {
+    late StreamController<Uint8List> events;
+    late ChatViewModel viewModel;
+
+    setUp(() async {
+      events = StreamController<Uint8List>();
+      adapter = FakeAdapter(streams(events));
+      viewModel = createViewModel();
+      await viewModel.checkHealth();
+    });
+
+    test('one message grows until the reply is done', () async {
+      final Future<void> sending = viewModel.send('Hi');
+      await pumpEventQueue();
+      expect(viewModel.isWaiting, isTrue);
+
+      events.add(sseEvent('Hello'));
+      await pumpEventQueue();
+      expect(viewModel.messages.last.text, 'Hello');
+      expect(viewModel.status, ChatStatus.typing);
+      expect(viewModel.isWaiting, isFalse);
+      expect(viewModel.canSend, isFalse);
+      final String id = viewModel.messages.last.id;
+
+      events.add(sseEvent(' there'));
+      events.add(sseDone);
+      await sending;
+
+      expect(viewModel.messages, hasLength(2));
+      expect(viewModel.messages.last.text, 'Hello there');
+      expect(viewModel.messages.last.id, id);
+      expect(viewModel.status, ChatStatus.online);
+      expect((adapter.requests.last.data as Map)['stream'], isTrue);
+    });
+
+    test('events and emoji split between packets are put together', () async {
+      final Future<void> sending = viewModel.send('Hi');
+      for (final int byte in sseEvent('Hey 👋')) {
+        events.add(Uint8List.fromList([byte]));
+      }
+      events.add(sseDone);
+      await sending;
+
+      expect(viewModel.messages.last.text, 'Hey 👋');
+    });
+
+    test('a dropped connection keeps the text and Qiri sleeps', () async {
+      final Future<void> sending = viewModel.send('Hi');
+      events.add(sseEvent('Hel'));
+      await pumpEventQueue();
+      events.addError(const HttpException('connection closed'));
+      await sending;
+
+      expect(viewModel.status, ChatStatus.sleeping);
+      expect(viewModel.messages.last.text, 'Hel');
+      expect(viewModel.messages.last.isError, isTrue);
+    });
+
+    test('a broken event after some text confuses Qiri', () async {
+      final Future<void> sending = viewModel.send('Hi');
+      events.add(sseEvent('Hel'));
+      events.add(Uint8List.fromList('data: {"error": "boom"}\n\n'.codeUnits));
+      await sending;
+
+      expect(viewModel.status, ChatStatus.online);
+      expect(viewModel.pose, QiriPose.confused);
+      expect(viewModel.messages, hasLength(3));
+      expect(viewModel.messages[1].isError, isTrue);
+    });
+
+    test('leaving the chat stops the reply', () async {
+      final Future<void> sending = viewModel.send('Hi');
+      events.add(sseEvent('Hello'));
+      await pumpEventQueue();
+
+      viewModel.dispose();
+      events.add(sseEvent(' there'));
+      await sending;
+      await pumpEventQueue();
+
+      expect(events.hasListener, isFalse);
+    });
+  });
+
   group('ChatRepository', () {
     test('sends the system prompt and only the last 6 real messages', () async {
       adapter = FakeAdapter(replies('ok'));
@@ -182,7 +270,7 @@ void main() {
         ),
       ];
 
-      final ChatResult result = await repository.ask(history);
+      final ChatResult result = await repository.ask(history).last;
 
       expect(result, isA<ChatSuccess>());
       final List<dynamic> sent =
@@ -200,7 +288,7 @@ void main() {
       );
       final ChatRepository repository = fakeRepository(adapter);
 
-      final ChatResult result = await repository.ask([]);
+      final ChatResult result = await repository.ask([]).last;
 
       expect(result, isA<ChatFailure>());
       expect((result as ChatFailure).reason, ChatFailureReason.badResponse);

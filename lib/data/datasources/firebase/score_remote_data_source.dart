@@ -20,6 +20,8 @@ class FirestoreScoreDataSource implements ScoreRemoteDataSource {
 
   static const String scores = 'scores';
   static const String weeklyScores = 'weekly_scores';
+  static const String challenges = 'challenges';
+  static const String results = 'results';
   static const Duration timeout = Duration(seconds: 15);
 
   static const Set<String> _connectionCodes = {
@@ -27,56 +29,19 @@ class FirestoreScoreDataSource implements ScoreRemoteDataSource {
     'deadline-exceeded',
   };
 
-  /// Both documents are written in one transaction, so there is never a
-  /// score without its weekly best. A transaction also needs the server: it
-  /// fails offline instead of waiting in Firestore's own cache.
   @override
   Future<void> upload(ScoreUpload score) async {
-    final DocumentReference<Map<String, dynamic>> scoreRef = _firestore
-        .collection(scores)
-        .doc(score.participantId);
-    final DocumentReference<Map<String, dynamic>> weeklyRef = _firestore
-        .collection(weeklyScores)
-        .doc(score.weeklyId);
-
+    final String? challengeId = score.challengeId;
     try {
+      // A transaction needs the server: it fails offline instead of waiting
+      // in Firestore's own cache
       await _firestore
-          .runTransaction<void>((Transaction transaction) async {
-            final DocumentSnapshot<Map<String, dynamic>> saved =
-                await transaction.get(scoreRef);
-            if (saved.exists) {
-              if (saved.data()?['uid'] != score.uid) {
-                throw StateError('score-id-taken');
-              }
-              // An earlier try arrived, only its answer got lost
-              return;
-            }
-            final DocumentSnapshot<Map<String, dynamic>> weekly =
-                await transaction.get(weeklyRef);
-            final num? best = weekly.data()?['score'] as num?;
-
-            transaction.set(scoreRef, <String, Object?>{
-              'uid': score.uid,
-              'nickname': score.nickname,
-              'score': score.score,
-              'correctCount': score.correctCount,
-              'questionCount': score.questionCount,
-              'categoryId': score.categoryId,
-              'difficulty': score.difficulty,
-              'weekKey': score.weekKey,
-              'finishedAt': Timestamp.fromDate(score.finishedAt),
-            });
-            if (score.beats(best?.toInt())) {
-              transaction.set(weeklyRef, <String, Object?>{
-                'uid': score.uid,
-                'nickname': score.nickname,
-                'score': score.score,
-                'weekKey': score.weekKey,
-                'participantId': score.participantId,
-                'finishedAt': Timestamp.fromDate(score.finishedAt),
-              });
-            }
-          }, timeout: timeout)
+          .runTransaction<void>(
+            (Transaction transaction) => challengeId == null
+                ? _saveScore(transaction, score)
+                : _saveChallengeResult(transaction, score, challengeId),
+            timeout: timeout,
+          )
           // In case the plugin itself never answers
           .timeout(timeout + const Duration(seconds: 5));
     } on TimeoutException {
@@ -87,5 +52,80 @@ class FirestoreScoreDataSource implements ScoreRemoteDataSource {
       }
       rethrow;
     }
+  }
+
+  /// Writes the score and the weekly best together, so there is never one
+  /// without the other.
+  Future<void> _saveScore(Transaction transaction, ScoreUpload score) async {
+    final DocumentReference<Map<String, dynamic>> scoreRef = _firestore
+        .collection(scores)
+        .doc(score.participantId);
+    final DocumentReference<Map<String, dynamic>> weeklyRef = _firestore
+        .collection(weeklyScores)
+        .doc(score.weeklyId);
+
+    final DocumentSnapshot<Map<String, dynamic>> saved = await transaction.get(
+      scoreRef,
+    );
+    if (saved.exists) {
+      if (saved.data()?['uid'] != score.uid) {
+        throw StateError('score-id-taken');
+      }
+      // An earlier try arrived, only its answer got lost
+      return;
+    }
+    final DocumentSnapshot<Map<String, dynamic>> weekly = await transaction.get(
+      weeklyRef,
+    );
+    final num? best = weekly.data()?['score'] as num?;
+
+    transaction.set(scoreRef, <String, Object?>{
+      'uid': score.uid,
+      'nickname': score.nickname,
+      'score': score.score,
+      'correctCount': score.correctCount,
+      'questionCount': score.questionCount,
+      'categoryId': score.categoryId,
+      'difficulty': score.difficulty,
+      'weekKey': score.weekKey,
+      'finishedAt': Timestamp.fromDate(score.finishedAt),
+    });
+    if (score.beats(best?.toInt())) {
+      transaction.set(weeklyRef, <String, Object?>{
+        'uid': score.uid,
+        'nickname': score.nickname,
+        'score': score.score,
+        'weekKey': score.weekKey,
+        'participantId': score.participantId,
+        'finishedAt': Timestamp.fromDate(score.finishedAt),
+      });
+    }
+  }
+
+  /// One document per player, created once. If it exists, this is a retry or
+  /// a later attempt, for example on a second phone: the first one stays.
+  Future<void> _saveChallengeResult(
+    Transaction transaction,
+    ScoreUpload score,
+    String challengeId,
+  ) async {
+    final DocumentReference<Map<String, dynamic>> resultRef = _firestore
+        .collection(challenges)
+        .doc(challengeId)
+        .collection(results)
+        .doc(score.uid);
+
+    if ((await transaction.get(resultRef)).exists) {
+      return;
+    }
+    transaction.set(resultRef, <String, Object?>{
+      'uid': score.uid,
+      'nickname': score.nickname,
+      'score': score.score,
+      'correctCount': score.correctCount,
+      'questionCount': score.questionCount,
+      'participantId': score.participantId,
+      'finishedAt': Timestamp.fromDate(score.finishedAt),
+    });
   }
 }

@@ -123,10 +123,10 @@ CREATE INDEX idx_matches_daily
 CREATE INDEX idx_matches_pack
   ON matches (pack_id);
 
--- Only the first completed attempt of a challenge counts.
-CREATE UNIQUE INDEX idx_matches_challenge_finished
-  ON matches (challenge_id)
-  WHERE status = 'finished';
+-- Has this player finished this challenge? Only the first completed attempt
+-- of each player counts, checked by the app when a match is saved.
+CREATE INDEX idx_matches_challenge
+  ON matches (challenge_id, status);
 
 -- ---------------------------------------------------------------------------
 -- match_participants: one seat in a match (solo = 1, pass-and-play = 2-4).

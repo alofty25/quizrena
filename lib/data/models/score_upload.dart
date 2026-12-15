@@ -1,4 +1,5 @@
-/// One finished match as it is sent to the leaderboards.
+/// One finished match as it is sent to Firestore: to the leaderboards, or to
+/// its challenge when [challengeId] is set.
 class ScoreUpload {
   const ScoreUpload({
     required this.participantId,
@@ -9,6 +10,7 @@ class ScoreUpload {
     required this.questionCount,
     required this.weekKey,
     required this.finishedAt,
+    this.challengeId,
     this.categoryId,
     this.difficulty,
   });
@@ -24,6 +26,9 @@ class ScoreUpload {
   /// ISO week in UTC, e.g. `2026-W51`.
   final String weekKey;
   final DateTime finishedAt;
+
+  /// Set for a challenge match, which does not count for the leaderboards.
+  final String? challengeId;
   final int? categoryId;
   final String? difficulty;
 

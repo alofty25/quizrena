@@ -35,12 +35,12 @@ class PendingScoreDao {
       'AND p.player_id = ? AND pl.is_guest = 0';
 
   /// A registered player's scores not uploaded yet, oldest first, with the
-  /// match details the leaderboards need.
+  /// match details the upload needs.
   Future<List<Map<String, Object?>>> findWaitingFor(String playerId) {
     return db.rawQuery(
       'SELECT s.participant_id, s.week_key, s.attempts, s.last_attempt_at, '
       'p.score, p.correct_count, m.question_count, m.category_id, '
-      'm.difficulty, m.finished_at '
+      'm.difficulty, m.finished_at, m.challenge_id '
       '$_waitingForPlayer '
       'ORDER BY s.created_at, s.rowid',
       <Object?>[playerId],

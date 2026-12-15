@@ -1,9 +1,21 @@
 /// Schema changes, one list of SQL statements per database version.
 ///
-/// Version 1 is the Sprint 1 ERD (`docs/schema.sql`). Never edit a version
+/// `docs/schema.sql` shows the result of all versions. Never edit a version
 /// that has shipped: add the next version with ALTER/CREATE statements, so
 /// existing installs upgrade without losing data.
-const Map<int, List<String>> migrations = <int, List<String>>{1: _version1};
+const Map<int, List<String>> migrations = <int, List<String>>{
+  1: _version1,
+  2: _version2,
+};
+
+/// One finished attempt per challenge and player, instead of per phone: two
+/// accounts on one phone can play the same challenge. The player is in
+/// another table, which a unique index cannot check, so MatchRepository
+/// checks it in the transaction that saves the match.
+const List<String> _version2 = <String>[
+  'DROP INDEX idx_matches_challenge_finished',
+  'CREATE INDEX idx_matches_challenge ON matches (challenge_id, status)',
+];
 
 const List<String> _version1 = <String>[
   // players: local users (incl. anonymous guests) and remote players

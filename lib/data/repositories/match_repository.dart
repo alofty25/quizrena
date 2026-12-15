@@ -4,26 +4,32 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../../core/utils/uuid.dart';
 import '../datasources/local/app_database.dart';
+import '../datasources/local/daos/match_dao.dart';
 import '../models/match_answer_record.dart';
 import '../models/question_model.dart';
 
-/// Identifiers returned after persisting a finished solo match and queueing its
-/// leaderboard score.
+/// Identifiers returned after persisting a finished match and queueing its
+/// score.
 class SavedMatchResult {
   const SavedMatchResult({
     required this.matchId,
     required this.participantId,
     required this.weekKey,
+    this.isRepeat = false,
   });
 
   final String matchId;
   final String participantId;
   final String weekKey;
+
+  /// The player already finished this challenge: nothing was saved, and the
+  /// ids are those of the first attempt.
+  final bool isRepeat;
 }
 
 /// Saves completed matches into local SQLite history (`matches`,
-/// `match_participants`, `match_answers`) and enqueues scores for the
-/// leaderboard (`pending_scores`).
+/// `match_participants`, `match_answers`) and enqueues scores for upload
+/// (`pending_scores`).
 class MatchRepository {
   MatchRepository({required this._database, DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
@@ -45,12 +51,78 @@ class MatchRepository {
     int? categoryId,
     String? difficulty,
     DateTime? startedAt,
+  }) {
+    return _saveMatch(
+      mode: 'solo',
+      playerId: playerId,
+      displayName: displayName,
+      records: records,
+      score: score,
+      bestStreak: bestStreak,
+      isGuest: isGuest,
+      usedFiftyFifty: usedFiftyFifty,
+      usedSkip: usedSkip,
+      categoryId: categoryId,
+      difficulty: difficulty,
+      startedAt: startedAt,
+    );
+  }
+
+  /// Persists a finished challenge and queues its result for upload.
+  ///
+  /// Only the player's first finished attempt counts. A later one is not
+  /// saved, see [SavedMatchResult.isRepeat].
+  Future<SavedMatchResult> saveChallengeMatch({
+    required String challengeId,
+    required String playerId,
+    required String displayName,
+    required List<MatchAnswerRecord> records,
+    required int score,
+    required int bestStreak,
+    bool isGuest = false,
+    bool usedFiftyFifty = false,
+    bool usedSkip = false,
+    int? categoryId,
+    String? difficulty,
+    DateTime? startedAt,
+  }) {
+    return _saveMatch(
+      mode: 'challenge',
+      challengeId: challengeId,
+      playerId: playerId,
+      displayName: displayName,
+      records: records,
+      score: score,
+      bestStreak: bestStreak,
+      isGuest: isGuest,
+      usedFiftyFifty: usedFiftyFifty,
+      usedSkip: usedSkip,
+      categoryId: categoryId,
+      difficulty: difficulty,
+      startedAt: startedAt,
+    );
+  }
+
+  Future<SavedMatchResult> _saveMatch({
+    required String mode,
+    String? challengeId,
+    required String playerId,
+    required String displayName,
+    required List<MatchAnswerRecord> records,
+    required int score,
+    required int bestStreak,
+    required bool isGuest,
+    required bool usedFiftyFifty,
+    required bool usedSkip,
+    required int? categoryId,
+    required String? difficulty,
+    required DateTime? startedAt,
   }) async {
     if (records.length < 5 || records.length > 50) {
       throw ArgumentError.value(
         records.length,
         'records',
-        'A solo match must contain between 5 and 50 question records.',
+        'A match must contain between 5 and 50 question records.',
       );
     }
 
@@ -74,7 +146,26 @@ class MatchRepository {
         .length;
     final String? normalizedDifficulty = _normalizeDifficulty(difficulty);
 
-    await _database.db.transaction((Transaction txn) async {
+    return _database.db.transaction((Transaction txn) async {
+      // Inside the transaction, so two saves at once cannot both be first
+      if (challengeId != null) {
+        final Map<String, Object?>? first = await MatchDao(txn)
+            .findChallengeAttempt(challengeId, playerId);
+        if (first != null) {
+          return SavedMatchResult(
+            matchId: first['match_id']! as String,
+            participantId: first['participant_id']! as String,
+            weekKey: isoWeekKey(
+              DateTime.fromMillisecondsSinceEpoch(
+                first['finished_at']! as int,
+                isUtc: true,
+              ),
+            ),
+            isRepeat: true,
+          );
+        }
+      }
+
       await _ensurePlayer(
         txn,
         playerId: playerId,
@@ -108,7 +199,8 @@ class MatchRepository {
 
       await txn.insert('matches', <String, Object?>{
         'id': matchId,
-        'mode': 'solo',
+        'mode': mode,
+        'challenge_id': challengeId,
         'category_id': validCategoryId,
         'difficulty': normalizedDifficulty,
         'question_count': records.length,
@@ -150,13 +242,13 @@ class MatchRepository {
         'attempts': 0,
         'created_at': finishedAtMs,
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
-    });
 
-    return SavedMatchResult(
-      matchId: matchId,
-      participantId: participantId,
-      weekKey: weekKey,
-    );
+      return SavedMatchResult(
+        matchId: matchId,
+        participantId: participantId,
+        weekKey: weekKey,
+      );
+    });
   }
 
   /// Finished match history for [playerId], newest first.

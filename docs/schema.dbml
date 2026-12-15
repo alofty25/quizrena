@@ -82,7 +82,7 @@ Table matches {
   indexes {
     (status, finished_at) [name: 'idx_matches_history', note: 'Finished matches newest first (match history)']
     (pack_id) [name: 'idx_matches_pack', note: 'Has this pack been played? (blocks hard delete)']
-    (challenge_id) [unique, name: 'idx_matches_challenge_finished', note: "Partial: WHERE status = 'finished'; only the first completed attempt of a challenge"]
+    (challenge_id, status) [name: 'idx_matches_challenge', note: 'Has this player finished this challenge? Only the first completed attempt per player counts (checked by the app)']
     (daily_date) [name: 'idx_matches_daily', note: 'Home: was today\'s daily played? daily streak']
   }
 }

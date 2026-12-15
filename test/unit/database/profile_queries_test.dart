@@ -91,38 +91,88 @@ void main() {
 
   tearDown(() => database.close());
 
-  test("category accuracy counts only the owner's finished answers", () async {
+  test(
+    'category accuracy counts only the device owner\'s finished answers',
+    () async {
+      await database.matches.insert(match('m1', finishedAt: at(10, 9)));
+      await database.participants.insertAll(<Map<String, Object?>>[
+        participant('p1', 'm1'),
+        participant('p1b', 'm1', seat: 2), // a friend: must not count
+      ]);
+      await database.answers.insertAll(<Map<String, Object?>>[
+        answer('a1', 'p1', 1, 'q1', correct: true),
+        answer('a2', 'p1', 2, 'q2', correct: false),
+        answer('a3', 'p1', 3, 'q3', correct: true),
+        answer('a4', 'p1b', 1, 'q3', correct: true),
+      ]);
+      // A match that is still playing must not count either
+      await database.matches.insert(
+        match('m2', status: 'playing', finishedAt: null),
+      );
+      await database.participants.insertAll(<Map<String, Object?>>[
+        participant('p2', 'm2'),
+      ]);
+      await database.answers.insertAll(<Map<String, Object?>>[
+        answer('a5', 'p2', 1, 'q1', correct: true),
+      ]);
+
+      final List<Map<String, Object?>> rows = await database.answers
+          .findCategoryAccuracy();
+
+      expect(rows, hasLength(2));
+      expect(rows[0]['category'], 'General');
+      expect(rows[0]['correct'], 1);
+      expect(rows[0]['total'], 2);
+      expect(rows[1]['category'], 'Science');
+      expect(rows[1]['correct'], 1);
+      expect(rows[1]['total'], 1);
+    },
+  );
+
+  test('recent accuracy lists finished matches newest first', () async {
     await database.matches.insert(match('m1', finishedAt: at(10, 9)));
-    await database.participants.insertAll(<Map<String, Object?>>[
-      participant('p1', 'm1'),
-      participant('p1b', 'm1', seat: 2), // a friend: must not count
-    ]);
-    await database.answers.insertAll(<Map<String, Object?>>[
-      answer('a1', 'p1', 1, 'q1', correct: true),
-      answer('a2', 'p1', 2, 'q2', correct: false),
-      answer('a3', 'p1', 3, 'q3', correct: true),
-      answer('a4', 'p1b', 1, 'q3', correct: true),
-    ]);
-    // A match that is still playing must not count either
+    await database.matches.insert(match('m2', finishedAt: at(11, 9)));
     await database.matches.insert(
-      match('m2', status: 'playing', finishedAt: null),
+      match('m3', status: 'playing', finishedAt: null),
     );
     await database.participants.insertAll(<Map<String, Object?>>[
-      participant('p2', 'm2'),
-    ]);
-    await database.answers.insertAll(<Map<String, Object?>>[
-      answer('a5', 'p2', 1, 'q1', correct: true),
+      participant('p1', 'm1', correctCount: 6),
+      participant('p2', 'm2', correctCount: 8),
+      participant('p3', 'm3', correctCount: 9),
     ]);
 
-    final List<Map<String, Object?>> rows = await database.answers
-        .findCategoryAccuracy();
+    final List<Map<String, Object?>> rows = await database.participants
+        .findRecentAccuracy();
 
-    expect(rows, hasLength(2));
-    expect(rows[0]['category'], 'General');
-    expect(rows[0]['correct'], 1);
-    expect(rows[0]['total'], 2);
-    expect(rows[1]['category'], 'Science');
-    expect(rows[1]['correct'], 1);
-    expect(rows[1]['total'], 1);
+    expect(rows.map((row) => row['correct']), <Object?>[8, 6]);
+    expect(rows.first['total'], 10);
+  });
+
+  test('history items come newest first with the category name', () async {
+    await database.matches.insert(
+      match('m1', categoryId: 9, finishedAt: at(10, 9)),
+    );
+    await database.matches.insert(match('m2', finishedAt: at(11, 9)));
+    await database.matches.insert(
+      match('m3', status: 'playing', finishedAt: null),
+    );
+    await database.participants.insertAll(<Map<String, Object?>>[
+      participant('p1', 'm1', score: 70, correctCount: 7),
+      participant('p2', 'm2', score: 40, correctCount: 4),
+      participant('p3', 'm3'),
+    ]);
+
+    final List<Map<String, Object?>> rows = await database.matches
+        .findHistoryItems();
+
+    expect(rows.map((row) => row['match_id']), <Object?>['m2', 'm1']);
+    expect(rows.map((row) => row['category']), <Object?>[null, 'General']);
+    expect(rows.last['score'], 70);
+  });
+
+  test('no matches means empty lists', () async {
+    expect(await database.answers.findCategoryAccuracy(), isEmpty);
+    expect(await database.participants.findRecentAccuracy(), isEmpty);
+    expect(await database.matches.findHistoryItems(), isEmpty);
   });
 }

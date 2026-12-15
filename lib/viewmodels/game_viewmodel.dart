@@ -168,6 +168,29 @@ class GameViewModel extends ChangeNotifier {
   /// Zero-based seat index of the currently active player.
   int get activePlayerIndex => _engine.activePlayerIndex;
 
+  /// Ordered display names of all players in seat order.
+  List<String> get playerNames => _engine.playerNames;
+
+  /// Display name of the currently active player.
+  String get activePlayerName => _engine.activePlayerName;
+
+  /// Cumulative score earned by [playerIndex].
+  int scoreFor(int playerIndex) => _engine.scoreFor(playerIndex);
+
+  /// Current consecutive correct streak for [playerIndex].
+  int currentStreakFor(int playerIndex) =>
+      _engine.currentStreakFor(playerIndex);
+
+  /// Highest streak achieved by [playerIndex].
+  int maxStreakFor(int playerIndex) => _engine.maxStreakFor(playerIndex);
+
+  /// Number of questions answered correctly by [playerIndex].
+  int correctCountFor(int playerIndex) => _engine.correctCountFor(playerIndex);
+
+  /// Players ranked descending by score, preserving seat order on ties.
+  List<({String name, int score})> get playerStandings =>
+      _engine.playerStandings;
+
   /// Whether the once-per-game 50/50 lifeline is available for the active
   /// player.
   bool get isFiftyFiftyAvailable => _engine.isFiftyFiftyAvailable;
@@ -214,12 +237,14 @@ class GameViewModel extends ChangeNotifier {
   void startGame({
     required List<Question> questions,
     int secondsPerQuestion = GameEngine.defaultSecondsPerQuestion,
-    int playerCount = 1,
+    int? playerCount,
+    List<String>? playerNames,
   }) {
     _engine.start(
       questions: questions,
       secondsPerQuestion: secondsPerQuestion,
       playerCount: playerCount,
+      playerNames: playerNames,
     );
     _selectedOption = null;
     _resetQuestionClock();

@@ -12,6 +12,7 @@ class ReviewListItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final question = record.question;
 
     return Card(
       child: Padding(
@@ -23,16 +24,23 @@ class ReviewListItem extends StatelessWidget {
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(record.question.question, style: textTheme.bodyLarge),
+                  Text(
+                    question.displayQuestion,
+                    style: textTheme.bodyLarge,
+                    textDirection: question.isShownInArabic
+                        ? TextDirection.rtl
+                        : null,
+                  ),
                   const SizedBox(height: AppSpacing.sm),
                   _PlayerAnswer(record: record),
                   if (!record.isCorrect) ...[
                     const SizedBox(height: AppSpacing.xs),
                     _AnswerLine(
                       mark: const _Mark(correct: true),
-                      text: 'Correct: ${record.question.correctAnswer}',
+                      text:
+                          'Correct: ${question.inlineOption(question.correctAnswer)}',
                     ),
                   ],
                 ],
@@ -119,9 +127,10 @@ class _PlayerAnswer extends StatelessWidget {
         text: "Time's up",
       );
     }
+    final answer = record.question.inlineOption(record.chosenAnswer!);
     return _AnswerLine(
       mark: _Mark(correct: record.isCorrect),
-      text: 'Your answer: ${record.chosenAnswer}',
+      text: 'Your answer: $answer',
     );
   }
 }

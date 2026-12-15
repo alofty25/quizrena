@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
@@ -5,9 +7,11 @@ import 'package:quizrena/core/services/voice_command_parser.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/match_answer_record.dart';
 import 'package:quizrena/data/models/question_model.dart';
+import 'package:quizrena/data/repositories/match_repository.dart';
 import 'package:quizrena/routes/app_router.dart';
 import 'package:quizrena/routes/app_routes.dart';
 import 'package:quizrena/routes/route_guards.dart';
+import 'package:quizrena/viewmodels/auth_session_viewmodel.dart';
 import 'package:quizrena/viewmodels/game_viewmodel.dart';
 import 'package:quizrena/views/screens/leaderboard_profile/leaderboard_profile_screen.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
@@ -30,6 +34,9 @@ class ResultsScreen extends StatefulWidget {
     required this.totalTimeSeconds,
     this.players,
     this.playerName = 'Player 1',
+    this.usedFiftyFifty = false,
+    this.usedSkip = false,
+    this.difficulty,
     this.onPlayAgain,
   });
 
@@ -40,6 +47,9 @@ class ResultsScreen extends StatefulWidget {
   // Only set in pass-and-play
   final List<PlayerScore>? players;
   final String playerName;
+  final bool usedFiftyFifty;
+  final bool usedSkip;
+  final String? difficulty;
   final VoidCallback? onPlayAgain;
 
   @override
@@ -48,6 +58,65 @@ class ResultsScreen extends StatefulWidget {
 
 class _ResultsScreenState extends State<ResultsScreen> {
   bool _showFireworks = false;
+  bool _persistedSoloMatch = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_persistSoloMatchIfApplicable());
+    });
+  }
+
+  Future<void> _persistSoloMatchIfApplicable() async {
+    if (_persistedSoloMatch || !mounted) return;
+    if (widget.players != null) return;
+    if (widget.records.length < 5 || widget.records.length > 50) return;
+
+    MatchRepository? matchRepository;
+    AuthSessionViewModel? authSession;
+    try {
+      matchRepository = Provider.of<MatchRepository?>(context, listen: false);
+    } on ProviderNotFoundException {
+      return;
+    }
+    if (matchRepository == null) return;
+
+    // Pass-and-play rounds reach this screen without [players] too, so check
+    // the game itself: only one-player rounds are saved as solo matches
+    final GameViewModel? game = Provider.of<GameViewModel?>(
+      context,
+      listen: false,
+    );
+    if (game != null && game.playerNames.length > 1) return;
+
+    try {
+      authSession = Provider.of<AuthSessionViewModel?>(context, listen: false);
+    } on ProviderNotFoundException {
+      authSession = null;
+    }
+
+    _persistedSoloMatch = true;
+    final String playerId = authSession?.userId ?? 'guest-local';
+    final String displayName = authSession?.displayName ?? widget.playerName;
+    final bool isGuest = authSession?.isGuest ?? true;
+
+    try {
+      await matchRepository.saveSoloMatch(
+        playerId: playerId,
+        displayName: displayName,
+        isGuest: isGuest,
+        records: widget.records,
+        score: widget.score,
+        bestStreak: _bestStreak,
+        usedFiftyFifty: widget.usedFiftyFifty,
+        usedSkip: widget.usedSkip,
+        difficulty: widget.difficulty,
+      );
+    } on Object catch (error) {
+      debugPrint('Failed to persist solo match result: $error');
+    }
+  }
 
   int get _correctCount => widget.records.where((r) => r.isCorrect).length;
 

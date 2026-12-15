@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quizrena/core/game/score_calculator.dart';
+import 'package:quizrena/core/game/streak_calculator.dart';
 
 void main() {
   const ScoreCalculator calculator = ScoreCalculator();
@@ -236,6 +237,134 @@ void main() {
       );
       expect(q5.totalPoints, 130);
       expect(q5.newStreak, 1);
+    });
+
+    test('computes time bonus proportionally for custom question durations and returns 0 when wrong', () {
+      expect(
+        calculator.calculateTimeBonus(
+          isCorrect: true,
+          remainingSeconds: 5,
+          totalQuestionSeconds: 10,
+        ),
+        25,
+      );
+      expect(
+        calculator.calculateTimeBonus(
+          isCorrect: true,
+          remainingSeconds: 15,
+          totalQuestionSeconds: 20,
+        ),
+        38,
+      );
+      expect(
+        calculator.calculateTimeBonus(
+          isCorrect: true,
+          remainingSeconds: 10,
+          totalQuestionSeconds: 30,
+        ),
+        17,
+      );
+      expect(
+        calculator.calculateTimeBonus(
+          isCorrect: false,
+          remainingSeconds: 10,
+          totalQuestionSeconds: 10,
+        ),
+        0,
+      );
+    });
+
+    test('calculateStreakBonus handles wrong answers, caps at 100, and rejects negative values', () {
+      expect(
+        calculator.calculateStreakBonus(isCorrect: false, streakAfterAnswer: 5),
+        0,
+      );
+      expect(
+        calculator.calculateStreakBonus(isCorrect: true, streakAfterAnswer: 1),
+        0,
+      );
+      expect(
+        calculator.calculateStreakBonus(isCorrect: true, streakAfterAnswer: 4),
+        60,
+      );
+      expect(
+        calculator.calculateStreakBonus(isCorrect: true, streakAfterAnswer: 12),
+        100,
+      );
+      expect(
+        () => calculator.calculateStreakBonus(
+          isCorrect: true,
+          streakAfterAnswer: -1,
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('ScoreBreakdown supports value equality, hashCode, and toString', () {
+      const ScoreBreakdown a = ScoreBreakdown(
+        basePoints: 100,
+        timeBonus: 40,
+        streakBonus: 20,
+        newStreak: 2,
+      );
+      const ScoreBreakdown b = ScoreBreakdown(
+        basePoints: 100,
+        timeBonus: 40,
+        streakBonus: 20,
+        newStreak: 2,
+      );
+      const ScoreBreakdown c = ScoreBreakdown(
+        basePoints: 100,
+        timeBonus: 30,
+        streakBonus: 20,
+        newStreak: 2,
+      );
+
+      expect(a, equals(b));
+      expect(a.hashCode, b.hashCode);
+      expect(a, isNot(equals(c)));
+      expect(a.totalPoints, 160);
+      expect(a.toString(), contains('total: 160'));
+    });
+  });
+
+  group('StreakCalculator - daily play streaks', () {
+    test(
+      'counts consecutive days ending today and deduplicates same-day matches',
+      () {
+        final DateTime today = DateTime(2026, 12, 15, 14, 30);
+        final List<DateTime> played = <DateTime>[
+          DateTime(2026, 12, 15, 9, 0),
+          DateTime(2026, 12, 15, 13, 15),
+          DateTime(2026, 12, 14, 22, 0),
+          DateTime(2026, 12, 13, 8, 45),
+          // Gap on Dec 12 breaks the streak before Dec 11
+          DateTime(2026, 12, 11, 18, 0),
+        ];
+
+        expect(StreakCalculator.calculate(played, today), 3);
+      },
+    );
+
+    test('keeps streak alive when played yesterday but not yet today', () {
+      final DateTime today = DateTime(2026, 12, 15, 10, 0);
+      final List<DateTime> played = <DateTime>[
+        DateTime(2026, 12, 14, 19, 0),
+        DateTime(2026, 12, 13, 12, 0),
+      ];
+
+      expect(StreakCalculator.calculate(played, today), 2);
+    });
+
+    test('returns 0 when history is empty or last play was two days ago', () {
+      final DateTime today = DateTime(2026, 12, 15, 10, 0);
+      expect(StreakCalculator.calculate(const <DateTime>[], today), 0);
+      expect(
+        StreakCalculator.calculate(<DateTime>[
+          DateTime(2026, 12, 13, 20),
+        ], today),
+        0,
+      );
     });
   });
 }

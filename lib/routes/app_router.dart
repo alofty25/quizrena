@@ -164,6 +164,9 @@ class AppRouter {
           totalTimeSeconds: args.totalTimeSeconds,
           players: args.players,
           playerName: args.playerName,
+          usedFiftyFifty: args.usedFiftyFifty,
+          usedSkip: args.usedSkip,
+          difficulty: args.difficulty,
         ),
       );
     }

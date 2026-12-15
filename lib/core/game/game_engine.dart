@@ -25,11 +25,13 @@ class GameEngine {
   List<Question> _questions = const <Question>[];
   int _secondsPerQuestion = defaultSecondsPerQuestion;
   int _currentIndex = 0;
-  int _score = 0;
-  int _currentStreak = 0;
-  int _maxStreak = 0;
   int _playerCount = 1;
   int _activePlayerIndex = 0;
+  List<String> _playerNames = <String>['Player 1'];
+  List<int> _playerScores = <int>[0];
+  List<int> _playerStreaks = <int>[0];
+  List<int> _playerMaxStreaks = <int>[0];
+  List<int> _playerCorrectCounts = <int>[0];
   List<bool> _fiftyFiftyAvailable = <bool>[true];
   List<bool> _skipAvailable = <bool>[true];
   bool _fiftyFiftyUsedOnCurrentQuestion = false;
@@ -72,16 +74,16 @@ class GameEngine {
   Set<String> get eliminatedOptions =>
       UnmodifiableSetView<String>(_eliminatedOptions);
 
-  /// Cumulative score earned so far in this session.
-  int get score => _score;
+  /// Cumulative score earned so far by the active player.
+  int get score => _playerScores[_activePlayerIndex];
 
-  /// Current consecutive correct answer streak.
-  int get currentStreak => _currentStreak;
+  /// Current consecutive correct answer streak for the active player.
+  int get currentStreak => _playerStreaks[_activePlayerIndex];
 
-  /// Highest streak reached during this session.
-  int get maxStreak => _maxStreak;
+  /// Highest streak reached during this session by the active player.
+  int get maxStreak => _playerMaxStreaks[_activePlayerIndex];
 
-  /// Number of questions answered correctly so far.
+  /// Number of questions answered correctly so far across the session.
   int get correctCount =>
       _answerRecords.where((MatchAnswerRecord r) => r.isCorrect).length;
 
@@ -91,6 +93,55 @@ class GameEngine {
 
   /// Zero-based seat index of the currently active player.
   int get activePlayerIndex => _activePlayerIndex;
+
+  /// Ordered display names of all players in seat order.
+  List<String> get playerNames => UnmodifiableListView<String>(_playerNames);
+
+  /// Display name of the currently active player.
+  String get activePlayerName => _playerNames[_activePlayerIndex];
+
+  /// Cumulative score earned by [playerIndex].
+  int scoreFor(int playerIndex) {
+    RangeError.checkValidIndex(playerIndex, _playerScores, 'playerIndex');
+    return _playerScores[playerIndex];
+  }
+
+  /// Current consecutive correct streak for [playerIndex].
+  int currentStreakFor(int playerIndex) {
+    RangeError.checkValidIndex(playerIndex, _playerStreaks, 'playerIndex');
+    return _playerStreaks[playerIndex];
+  }
+
+  /// Highest streak achieved by [playerIndex].
+  int maxStreakFor(int playerIndex) {
+    RangeError.checkValidIndex(playerIndex, _playerMaxStreaks, 'playerIndex');
+    return _playerMaxStreaks[playerIndex];
+  }
+
+  /// Number of questions answered correctly by [playerIndex].
+  int correctCountFor(int playerIndex) {
+    RangeError.checkValidIndex(
+      playerIndex,
+      _playerCorrectCounts,
+      'playerIndex',
+    );
+    return _playerCorrectCounts[playerIndex];
+  }
+
+  /// Players ranked descending by score, preserving seat order on ties.
+  List<({String name, int score})> get playerStandings {
+    final List<int> seats = List<int>.generate(_playerCount, (int i) => i)
+      ..sort((int a, int b) {
+        final int cmp = _playerScores[b].compareTo(_playerScores[a]);
+        return cmp != 0 ? cmp : a.compareTo(b);
+      });
+    return List<({String name, int score})>.unmodifiable(
+      <({String name, int score})>[
+        for (final int seat in seats)
+          (name: _playerNames[seat], score: _playerScores[seat]),
+      ],
+    );
+  }
 
   /// Whether the once-per-game 50/50 lifeline is still available for the
   /// active player.
@@ -165,7 +216,8 @@ class GameEngine {
   void start({
     required List<Question> questions,
     int secondsPerQuestion = defaultSecondsPerQuestion,
-    int playerCount = 1,
+    int? playerCount,
+    List<String>? playerNames,
   }) {
     if (!_state.canTransitionTo(GameState.playing)) {
       throw GameStateException(
@@ -189,24 +241,73 @@ class GameEngine {
         'Seconds per question must be greater than zero.',
       );
     }
-    if (playerCount < 1) {
-      throw ArgumentError.value(
-        playerCount,
-        'playerCount',
-        'Player count must be at least 1.',
+
+    final List<String> resolvedNames;
+    final int resolvedCount;
+    if (playerNames != null) {
+      if (playerNames.isEmpty) {
+        throw ArgumentError.value(
+          playerNames,
+          'playerNames',
+          'Player names list cannot be empty.',
+        );
+      }
+      final Set<String> seen = <String>{};
+      resolvedNames = <String>[];
+      for (final String raw in playerNames) {
+        final String trimmed = raw.trim();
+        if (trimmed.isEmpty) {
+          throw ArgumentError.value(
+            playerNames,
+            'playerNames',
+            'Player names cannot be blank.',
+          );
+        }
+        final String key = trimmed.toLowerCase();
+        if (!seen.add(key)) {
+          throw ArgumentError.value(
+            playerNames,
+            'playerNames',
+            'Player names must be unique.',
+          );
+        }
+        resolvedNames.add(trimmed);
+      }
+      resolvedCount = resolvedNames.length;
+      if (playerCount != null && playerCount != resolvedCount) {
+        throw ArgumentError.value(
+          playerCount,
+          'playerCount',
+          'playerCount ($playerCount) does not match playerNames length ($resolvedCount).',
+        );
+      }
+    } else {
+      resolvedCount = playerCount ?? 1;
+      if (resolvedCount < 1) {
+        throw ArgumentError.value(
+          resolvedCount,
+          'playerCount',
+          'Player count must be at least 1.',
+        );
+      }
+      resolvedNames = List<String>.generate(
+        resolvedCount,
+        (int i) => 'Player ${i + 1}',
       );
     }
 
     _questions = List<Question>.unmodifiable(questions);
     _secondsPerQuestion = secondsPerQuestion;
     _currentIndex = 0;
-    _score = 0;
-    _currentStreak = 0;
-    _maxStreak = 0;
-    _playerCount = playerCount;
+    _playerCount = resolvedCount;
     _activePlayerIndex = 0;
-    _fiftyFiftyAvailable = List<bool>.filled(playerCount, true);
-    _skipAvailable = List<bool>.filled(playerCount, true);
+    _playerNames = List<String>.unmodifiable(resolvedNames);
+    _playerScores = List<int>.filled(resolvedCount, 0);
+    _playerStreaks = List<int>.filled(resolvedCount, 0);
+    _playerMaxStreaks = List<int>.filled(resolvedCount, 0);
+    _playerCorrectCounts = List<int>.filled(resolvedCount, 0);
+    _fiftyFiftyAvailable = List<bool>.filled(resolvedCount, true);
+    _skipAvailable = List<bool>.filled(resolvedCount, true);
     _fiftyFiftyUsedOnCurrentQuestion = false;
     _eliminatedOptions = <String>{};
     _answerRecords.clear();
@@ -299,13 +400,16 @@ class GameEngine {
       isCorrect: isCorrect,
       remainingSeconds: clampedRemaining,
       totalQuestionSeconds: _secondsPerQuestion,
-      currentStreak: _currentStreak,
+      currentStreak: _playerStreaks[_activePlayerIndex],
     );
 
-    _score += breakdown.totalPoints;
-    _currentStreak = breakdown.newStreak;
-    if (_currentStreak > _maxStreak) {
-      _maxStreak = _currentStreak;
+    _playerScores[_activePlayerIndex] += breakdown.totalPoints;
+    _playerStreaks[_activePlayerIndex] = breakdown.newStreak;
+    if (breakdown.newStreak > _playerMaxStreaks[_activePlayerIndex]) {
+      _playerMaxStreaks[_activePlayerIndex] = breakdown.newStreak;
+    }
+    if (isCorrect) {
+      _playerCorrectCounts[_activePlayerIndex]++;
     }
 
     final MatchAnswerRecord record = MatchAnswerRecord(
@@ -332,7 +436,7 @@ class GameEngine {
     _requirePlaying('handleTimeout');
     final Question question = _questions[_currentIndex];
 
-    _currentStreak = 0;
+    _playerStreaks[_activePlayerIndex] = 0;
     final MatchAnswerRecord record = MatchAnswerRecord(
       questionId: question.id,
       question: question,
@@ -413,7 +517,7 @@ class GameEngine {
     );
 
     _skipAvailable[_activePlayerIndex] = false;
-    _currentStreak = 0;
+    _playerStreaks[_activePlayerIndex] = 0;
 
     final MatchAnswerRecord record = MatchAnswerRecord(
       questionId: question.id,
@@ -448,6 +552,9 @@ class GameEngine {
     _fiftyFiftyUsedOnCurrentQuestion = false;
     if (_currentIndex + 1 < _questions.length) {
       _currentIndex++;
+      if (_playerCount > 1) {
+        _activePlayerIndex = (_activePlayerIndex + 1) % _playerCount;
+      }
     } else {
       _state = GameState.finished;
     }

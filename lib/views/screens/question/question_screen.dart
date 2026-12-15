@@ -776,6 +776,11 @@ class _QuestionScreenState extends State<QuestionScreen>
     );
     final int score = _viewModel.score;
     final int totalTime = _viewModel.totalTimeTaken;
+    final bool usedFiftyFifty = _viewModel.hasUsedFiftyFifty;
+    final bool usedSkip = _viewModel.hasUsedSkip;
+    final String? difficulty = records.isNotEmpty
+        ? records.first.question.difficulty
+        : null;
 
     final bool hasNamedRoutes =
         context.findAncestorWidgetOfExactType<MaterialApp>()?.onGenerateRoute !=
@@ -788,6 +793,9 @@ class _QuestionScreenState extends State<QuestionScreen>
           score: score,
           totalTimeSeconds: totalTime,
           playerName: widget.playerName,
+          usedFiftyFifty: usedFiftyFifty,
+          usedSkip: usedSkip,
+          difficulty: difficulty,
         ),
       );
       return;
@@ -800,6 +808,9 @@ class _QuestionScreenState extends State<QuestionScreen>
           score: score,
           totalTimeSeconds: totalTime,
           playerName: widget.playerName,
+          usedFiftyFifty: usedFiftyFifty,
+          usedSkip: usedSkip,
+          difficulty: difficulty,
         ),
       ),
     );

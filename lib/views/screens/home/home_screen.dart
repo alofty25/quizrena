@@ -19,6 +19,7 @@ import 'package:quizrena/views/widgets/daily_challenge_card.dart';
 import 'package:quizrena/views/widgets/game_mode_card.dart';
 import 'package:quizrena/views/widgets/qiri_launcher.dart';
 import 'package:quizrena/views/widgets/streak_indicator.dart';
+import 'package:quizrena/views/widgets/sync_status_banner.dart';
 import 'package:quizrena/views/widgets/voice_command_button.dart';
 import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
 
@@ -196,6 +197,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(
       padding: AppSpacing.pagePadding,
       children: [
+        const SyncStatusBanner(),
         DailyChallengeCard(todayScore: _viewModel.todayDailyScore),
         const SizedBox(height: AppSpacing.sm),
         StreakIndicator(days: _viewModel.streak),
@@ -225,6 +227,7 @@ class _HomeScreenState extends State<HomeScreen> {
             flex: 2,
             child: ListView(
               children: [
+                const SyncStatusBanner(),
                 DailyChallengeCard(todayScore: _viewModel.todayDailyScore),
                 const SizedBox(height: AppSpacing.sm),
                 StreakIndicator(days: _viewModel.streak),

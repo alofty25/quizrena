@@ -22,6 +22,7 @@ import 'package:quizrena/views/screens/results/widgets/results_actions.dart';
 import 'package:quizrena/views/screens/results/widgets/review_list_item.dart';
 import 'package:quizrena/views/screens/results/widgets/score_summary_card.dart';
 import 'package:quizrena/views/widgets/prepare_round.dart';
+import 'package:quizrena/views/widgets/sync_status_banner.dart';
 import 'package:quizrena/views/widgets/voice_command_button.dart';
 import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
 
@@ -220,7 +221,11 @@ class _ResultsScreenState extends State<ResultsScreen> {
             slivers: [
               SliverPadding(
                 padding: AppSpacing.pagePadding,
-                sliver: SliverToBoxAdapter(child: _buildSummary()),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    children: [const SyncStatusBanner(), _buildSummary()],
+                  ),
+                ),
               ),
               if (widget.players != null)
                 SliverPadding(
@@ -265,6 +270,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
               padding: AppSpacing.horizontal(AppSpacing.sm),
               child: Column(
                 children: [
+                  const SyncStatusBanner(),
                   _buildSummary(),
                   if (widget.players != null) ...[
                     const SizedBox(height: AppSpacing.lg),

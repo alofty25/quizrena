@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants/storage_keys.dart';
+import '../data/models/question_model.dart';
 import '../data/repositories/translation_repository.dart';
 
 enum QuestionLanguage { english, arabic }
@@ -12,6 +13,9 @@ enum QuestionLanguage { english, arabic }
 /// once its model is on the device, until then rounds are in English.
 class QuestionLanguageViewModel extends ChangeNotifier {
   QuestionLanguageViewModel({required this._repository});
+
+  /// Longest wait before a round starts in English instead.
+  static const Duration prepareTimeout = Duration(seconds: 10);
 
   final TranslationRepository _repository;
 
@@ -90,6 +94,26 @@ class QuestionLanguageViewModel extends ChangeNotifier {
     } else {
       _hasFailed = true;
       notifyListeners();
+    }
+  }
+
+  /// [questions] in the chosen language. Falls back to English when the
+  /// translation fails or takes too long.
+  Future<List<Question>> prepareRound(List<Question> questions) async {
+    // Play again can bring questions translated for the last round
+    final List<Question> original = [
+      for (final Question question in questions) question.withTranslation(null),
+    ];
+    if (_language == QuestionLanguage.english) {
+      return original;
+    }
+    try {
+      return await _repository
+          .translateQuestions(original)
+          .timeout(prepareTimeout);
+    } catch (error) {
+      debugPrint('Round starts in English: $error');
+      return original;
     }
   }
 

@@ -19,6 +19,7 @@ import 'package:quizrena/routes/app_routes.dart';
 import 'package:quizrena/routes/route_guards.dart';
 import 'package:quizrena/viewmodels/game_viewmodel.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
+import 'package:quizrena/views/widgets/prepare_round.dart';
 import 'package:quizrena/views/widgets/voice_command_button.dart';
 import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
 
@@ -57,7 +58,7 @@ class _GameSetupViewState extends State<_GameSetupView> {
     final config = vm.start();
     if (config == null) return;
 
-    final List<Question> questions;
+    List<Question> questions;
     if (vm.repository == null) {
       questions = buildSampleQuestions(
         count: config.questionCount,
@@ -75,6 +76,9 @@ class _GameSetupViewState extends State<_GameSetupView> {
       }
       questions = loaded;
     }
+
+    questions = await prepareRound(context, questions);
+    if (!mounted) return;
 
     final GameViewModel? gameViewModel = Provider.of<GameViewModel?>(
       context,

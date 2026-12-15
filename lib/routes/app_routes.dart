@@ -68,6 +68,9 @@ class ResultsRouteArgs {
     required this.totalTimeSeconds,
     this.players,
     this.playerName = 'Player 1',
+    this.usedFiftyFifty = false,
+    this.usedSkip = false,
+    this.difficulty,
   });
 
   final List<MatchAnswerRecord> records;
@@ -75,6 +78,9 @@ class ResultsRouteArgs {
   final int totalTimeSeconds;
   final List<PlayerScore>? players;
   final String playerName;
+  final bool usedFiftyFifty;
+  final bool usedSkip;
+  final String? difficulty;
 }
 
 /// Arguments for [AppRoutes.leaderboardProfile].

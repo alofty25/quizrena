@@ -82,7 +82,10 @@ class _GameSetupViewState extends State<_GameSetupView> {
     );
     if (gameViewModel != null) {
       gameViewModel.reset();
-      gameViewModel.startGame(questions: questions);
+      gameViewModel.startGame(
+        questions: questions,
+        playerNames: config.playerNames.isNotEmpty ? config.playerNames : null,
+      );
     }
 
     final String playerName = config.playerNames.isNotEmpty

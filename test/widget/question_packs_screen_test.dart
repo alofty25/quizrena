@@ -169,4 +169,34 @@ void main() {
 
     expect(tester.takeException(), isNull);
   });
+  testWidgets('a question with no correct answer shows the rule', (
+    tester,
+  ) async {
+    await _pump(tester, size: _tablet);
+    await tester.tap(find.text('New pack').first);
+    await tester.pumpAndSettle();
+
+    await _fillQuestion(tester);
+    await tester.pump();
+
+    expect(find.text('Mark exactly one option as correct'), findsOneWidget);
+    final addButton = find.widgetWithText(FilledButton, 'Add question');
+    expect(tester.widget<FilledButton>(addButton).onPressed, isNull);
+  });
+
+  testWidgets('duplicate options cannot be added and say why', (tester) async {
+    await _pump(tester, size: _tablet);
+    await tester.tap(find.text('New pack').first);
+    await tester.pumpAndSettle();
+
+    await _fillQuestion(tester);
+    // Same as Option A ("Green"), ignoring case
+    await tester.enterText(find.widgetWithText(TextField, 'Option B'), 'green');
+    await tester.tap(find.byTooltip('Mark B as correct'));
+    await tester.pump();
+
+    expect(find.text('The 4 options must all be different'), findsOneWidget);
+    final addButton = find.widgetWithText(FilledButton, 'Add question');
+    expect(tester.widget<FilledButton>(addButton).onPressed, isNull);
+  });
 }

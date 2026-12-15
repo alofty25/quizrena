@@ -137,6 +137,7 @@ class ScoreSyncRepository {
         row['finished_at']! as int,
         isUtc: true,
       ),
+      challengeId: row['challenge_id'] as String?,
       categoryId: row['category_id'] as int?,
       difficulty: row['difficulty'] as String?,
     );

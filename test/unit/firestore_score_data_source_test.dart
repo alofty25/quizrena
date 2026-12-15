@@ -5,7 +5,9 @@ import 'package:quizrena/core/errors/sync_exception.dart';
 import 'package:quizrena/data/datasources/firebase/score_remote_data_source.dart';
 import 'package:quizrena/data/datasources/local/app_database.dart';
 import 'package:quizrena/data/models/score_upload.dart';
+import 'package:quizrena/data/repositories/match_repository.dart';
 import 'package:quizrena/data/repositories/score_sync_repository.dart';
+import 'package:quizrena/views/screens/results/sample_results.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../helpers/fake_sync.dart';
@@ -27,6 +29,7 @@ void main() {
     int score, {
     String uid = 'uid-1',
     String weekKey = '2026-W51',
+    String? challengeId,
   }) {
     return ScoreUpload(
       participantId: id,
@@ -38,6 +41,7 @@ void main() {
       weekKey: weekKey,
       finishedAt: DateTime.utc(2026, 12, 15, 12),
       difficulty: 'medium',
+      challengeId: challengeId,
     );
   }
 
@@ -135,6 +139,59 @@ void main() {
       expect((await weekly('2026-W51_uid-1'))['score'], 700);
       expect((await weekly('2026-W52_uid-1'))['score'], 300);
       expect((await weekly('2026-W51_uid-2'))['score'], 500);
+    });
+  });
+
+  group('the first attempt at a challenge counts', () {
+    const String results = 'challenges/c1/results';
+
+    test('a second attempt does not change the result', () async {
+      await remote.upload(upload('p1', 300, challengeId: 'c1'));
+      await remote.upload(upload('p2', 900, challengeId: 'c1'));
+
+      final Map<String, dynamic> result = (await documents(results)).single;
+      expect(result['score'], 300);
+      expect(result['participantId'], 'p1');
+    });
+
+    test('every player has their own result', () async {
+      await remote.upload(upload('p1', 300, challengeId: 'c1'));
+      await remote.upload(upload('p2', 900, uid: 'uid-2', challengeId: 'c1'));
+
+      expect(await documents(results), hasLength(2));
+    });
+
+    test('challenge scores stay off the leaderboards', () async {
+      await remote.upload(upload('p1', 300, challengeId: 'c1'));
+
+      expect(await documents('scores'), isEmpty);
+      expect(await documents('weekly_scores'), isEmpty);
+    });
+
+    test('a saved challenge match is uploaded through the queue', () async {
+      final AppDatabase database = await AppDatabase.open(
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+      );
+      addTearDown(database.close);
+      await MatchRepository(database: database).saveChallengeMatch(
+        challengeId: 'c1',
+        playerId: 'uid-1',
+        displayName: 'Mona',
+        records: buildSampleRecords(5),
+        score: 640,
+        bestStreak: 3,
+      );
+
+      await ScoreSyncRepository(
+        database: database,
+        remote: remote,
+      ).uploadWaiting('uid-1', nickname: 'Mona');
+
+      final Map<String, dynamic> result = (await documents(results)).single;
+      expect(result['score'], 640);
+      expect(result['nickname'], 'Mona');
+      expect(await documents('scores'), isEmpty);
     });
   });
 

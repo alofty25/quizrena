@@ -32,8 +32,8 @@ class PackDraft extends ChangeNotifier {
   // does not start with an error message
   bool get formStarted =>
       question.text.isNotEmpty ||
-          options.any((option) => option.text.isNotEmpty) ||
-          correctIndex != null;
+      options.any((option) => option.text.isNotEmpty) ||
+      correctIndex != null;
 
   // Rebuild whenever the draft or any field changes
   Listenable get changes => Listenable.merge([this, question, ...options]);

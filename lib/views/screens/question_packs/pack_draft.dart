@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:quizrena/data/models/question_pack.dart';
+import 'package:quizrena/core/validators/question_validator.dart';
 
-// Everything the editor is typing. The screen owns one draft for its whole
-// life, so the text survives rotation even when the layout switches between
-// phone and tablet and the editor widgets are rebuilt from scratch.
 class PackDraft extends ChangeNotifier {
   final TextEditingController name = TextEditingController();
   final TextEditingController question = TextEditingController();
@@ -21,10 +19,21 @@ class PackDraft extends ChangeNotifier {
 
   bool get isNew => pack == null;
 
-  bool get formComplete =>
-      question.text.trim().isNotEmpty &&
-      options.every((option) => option.text.trim().isNotEmpty) &&
-      correctIndex != null;
+  // The rule the question in the form breaks, or null when it can be added
+  String? get questionError => QuestionValidator.validateQuestion(
+    text: question.text,
+    options: [for (final option in options) option.text],
+    correctIndex: correctIndex,
+  );
+
+  bool get formComplete => questionError == null;
+
+  // True once the player has typed or picked anything, so an empty form
+  // does not start with an error message
+  bool get formStarted =>
+      question.text.isNotEmpty ||
+          options.any((option) => option.text.isNotEmpty) ||
+          correctIndex != null;
 
   // Rebuild whenever the draft or any field changes
   Listenable get changes => Listenable.merge([this, question, ...options]);

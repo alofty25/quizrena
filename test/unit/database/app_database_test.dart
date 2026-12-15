@@ -525,37 +525,80 @@ void main() {
       final String path = join(dir.path, 'upgrade.db');
       addTearDown(() => dir.delete(recursive: true));
 
-      final AppDatabase v1 = await AppDatabase.open(
+      final AppDatabase current = await AppDatabase.open(
         factory: databaseFactoryFfi,
         path: path,
       );
-      await v1.categories.upsertAll(<Map<String, Object?>>[
+      await current.categories.upsertAll(<Map<String, Object?>>[
         <String, Object?>{
           'id': 9,
           'name': 'General Knowledge',
           'last_updated': 1,
         },
       ]);
-      await v1.cachedQuestions.insertAll(<Map<String, Object?>>[
+      await current.cachedQuestions.insertAll(<Map<String, Object?>>[
         question('q1', 9),
       ]);
-      await v1.close();
+      await current.close();
 
-      final AppDatabase v2 = await AppDatabase.open(
+      final int next = migrations.keys.last + 1;
+      final AppDatabase upgraded = await AppDatabase.open(
         factory: databaseFactoryFfi,
         path: path,
         steps: <int, List<String>>{
           ...migrations,
-          2: <String>['ALTER TABLE categories ADD COLUMN icon TEXT'],
+          next: <String>['ALTER TABLE categories ADD COLUMN icon TEXT'],
         },
       );
-      addTearDown(v2.close);
+      addTearDown(upgraded.close);
 
-      expect(await v2.db.getVersion(), 2);
-      final Map<String, Object?>? category = await v2.categories.findById(9);
+      expect(await upgraded.db.getVersion(), next);
+      final Map<String, Object?>? category = await upgraded.categories.findById(
+        9,
+      );
       expect(category!['name'], 'General Knowledge');
       expect(category.containsKey('icon'), isTrue);
-      expect(await v2.cachedQuestions.findById('q1'), isNotNull);
+      expect(await upgraded.cachedQuestions.findById('q1'), isNotNull);
     });
+
+    test(
+      'version 2 keeps challenge matches and allows one per player',
+      () async {
+        final Directory dir = await Directory.systemTemp.createTemp('quizrena');
+        final String path = join(dir.path, 'challenge.db');
+        addTearDown(() => dir.delete(recursive: true));
+        Map<String, Object?> match(String id) => <String, Object?>{
+          'id': id,
+          'mode': 'challenge',
+          'challenge_id': 'c1',
+          'question_count': 5,
+          'status': 'finished',
+          'started_at': 1,
+          'finished_at': 2,
+        };
+
+        final AppDatabase v1 = await AppDatabase.open(
+          factory: databaseFactoryFfi,
+          path: path,
+          steps: <int, List<String>>{1: migrations[1]!},
+        );
+        await v1.matches.insert(match('m1'));
+        await expectLater(
+          v1.matches.insert(match('m2')),
+          throwsA(isA<DatabaseException>()),
+        );
+        await v1.close();
+
+        final AppDatabase v2 = await AppDatabase.open(
+          factory: databaseFactoryFfi,
+          path: path,
+        );
+        addTearDown(v2.close);
+
+        expect(await v2.matches.findById('m1'), isNotNull);
+        await v2.matches.insert(match('m2'));
+        expect(await v2.matches.findById('m2'), isNotNull);
+      },
+    );
   });
 }

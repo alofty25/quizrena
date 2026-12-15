@@ -199,13 +199,16 @@ Changes made offline are written to SQLite and added to the app's own queue. A s
 
 - **pending_scores** holds leaderboard scores. **pending_changes** holds everything else: shared packs (`entity_type = 'pack'`) and challenges sent while offline (`entity_type = 'challenge'`, `entity_id` = the match id).
 - **Status flow:** `pending` → `submitted`, or `pending` → `failed` → (retry) → `submitted`. Each attempt increments `attempts` and records `last_attempt_at` and `last_error`, so retries can be spaced out.
+- **Retries:** the wait after a failed attempt is 30 seconds and doubles up to 15 minutes, with no attempt limit. A returning connection or a tap on the status banner retries at once. A connection error stops the run; any other error only skips that score.
+- **When it runs:** app start, resume, login, reconnect and after a finished match. The database is closed in the background, so nothing is uploaded there.
+- **Firestore documents:** `scores/{participant_id}` and `weekly_scores/{week_key}_{uid}`, written together in one transaction. A score that already exists is left as it is.
 - **Merging (pending_changes, one row per entity):**
   - create, then update → stays create (the latest version is uploaded)
   - update, then update → stays update
   - any operation, then delete → becomes delete
   - create, then delete before the first upload → the queue row is removed, since Firestore never knew about the pack
   - every merge resets the status to `pending`
-- **What is queued:** only data of registered local players. Shared packs are queued only when `is_shared = 1`. Pass-and-play friends (`player_id IS NULL`) are never uploaded.
+- **What is uploaded:** only data of the signed-in registered player. Guest scores and scores of other accounts on the phone stay in pending_scores and are not counted as waiting. Shared packs are queued only when `is_shared = 1`. Pass-and-play friends (`player_id IS NULL`) are never uploaded.
 
 ## Guest accounts
 

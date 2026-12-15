@@ -127,10 +127,10 @@ void main() {
       final List<Map<String, Object?>> history = await repository.getHistory(
         'uid-solo-2',
       );
-      expect(history.map((Map<String, Object?> r) => r['score']).toList(), <int>[
-        650,
-        400,
-      ]);
+      expect(
+        history.map((Map<String, Object?> r) => r['score']).toList(),
+        <int>[650, 400],
+      );
       expect(await database.pendingScores.countWaiting(), 2);
     });
 
@@ -147,10 +147,22 @@ void main() {
       );
     });
 
-    test('isoWeekKey formats standard and year-boundary UTC dates accurately', () {
-      expect(MatchRepository.isoWeekKey(DateTime.utc(2026, 12, 15)), '2026-W51');
-      expect(MatchRepository.isoWeekKey(DateTime.utc(2026, 1, 1)), '2026-W01');
-      expect(MatchRepository.isoWeekKey(DateTime.utc(2026, 12, 31)), '2026-W53');
-    });
+    test(
+      'isoWeekKey formats standard and year-boundary UTC dates accurately',
+      () {
+        expect(
+          MatchRepository.isoWeekKey(DateTime.utc(2026, 12, 15)),
+          '2026-W51',
+        );
+        expect(
+          MatchRepository.isoWeekKey(DateTime.utc(2026, 1, 1)),
+          '2026-W01',
+        );
+        expect(
+          MatchRepository.isoWeekKey(DateTime.utc(2026, 12, 31)),
+          '2026-W53',
+        );
+      },
+    );
   });
 }

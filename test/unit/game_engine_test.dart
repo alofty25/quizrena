@@ -171,40 +171,49 @@ void main() {
       expect(engine.answerRecords.length, 1);
     });
 
-    test('GameState.canTransitionTo enforces strict one-way lifecycle matrix', () {
-      expect(GameState.setup.canTransitionTo(GameState.setup), isFalse);
-      expect(GameState.setup.canTransitionTo(GameState.playing), isTrue);
-      expect(GameState.setup.canTransitionTo(GameState.finished), isFalse);
+    test(
+      'GameState.canTransitionTo enforces strict one-way lifecycle matrix',
+      () {
+        expect(GameState.setup.canTransitionTo(GameState.setup), isFalse);
+        expect(GameState.setup.canTransitionTo(GameState.playing), isTrue);
+        expect(GameState.setup.canTransitionTo(GameState.finished), isFalse);
 
-      expect(GameState.playing.canTransitionTo(GameState.setup), isFalse);
-      expect(GameState.playing.canTransitionTo(GameState.playing), isFalse);
-      expect(GameState.playing.canTransitionTo(GameState.finished), isTrue);
+        expect(GameState.playing.canTransitionTo(GameState.setup), isFalse);
+        expect(GameState.playing.canTransitionTo(GameState.playing), isFalse);
+        expect(GameState.playing.canTransitionTo(GameState.finished), isTrue);
 
-      expect(GameState.finished.canTransitionTo(GameState.setup), isFalse);
-      expect(GameState.finished.canTransitionTo(GameState.playing), isFalse);
-      expect(GameState.finished.canTransitionTo(GameState.finished), isFalse);
-    });
+        expect(GameState.finished.canTransitionTo(GameState.setup), isFalse);
+        expect(GameState.finished.canTransitionTo(GameState.playing), isFalse);
+        expect(GameState.finished.canTransitionTo(GameState.finished), isFalse);
+      },
+    );
 
-    test('transitionTo rejects setup -> playing and allows playing -> finished', () {
-      final GameEngine engine = GameEngine(random: Random(2));
+    test(
+      'transitionTo rejects setup -> playing and allows playing -> finished',
+      () {
+        final GameEngine engine = GameEngine(random: Random(2));
 
-      expect(
-        () => engine.transitionTo(GameState.playing),
-        throwsA(isA<GameStateException>()),
-      );
-      expect(engine.state, GameState.setup);
+        expect(
+          () => engine.transitionTo(GameState.playing),
+          throwsA(isA<GameStateException>()),
+        );
+        expect(engine.state, GameState.setup);
 
-      engine.start(questions: <Question>[_makeQuestion(1), _makeQuestion(2)]);
-      engine.transitionTo(GameState.finished);
-      expect(engine.state, GameState.finished);
-      expect(engine.currentQuestion, isNull);
-    });
+        engine.start(questions: <Question>[_makeQuestion(1), _makeQuestion(2)]);
+        engine.transitionTo(GameState.finished);
+        expect(engine.state, GameState.finished);
+        expect(engine.currentQuestion, isNull);
+      },
+    );
 
     test('rejects invalid playerCount and unknown chosenOption without mutating state', () {
       final GameEngine engine = GameEngine(random: Random(3));
 
       expect(
-        () => engine.start(questions: <Question>[_makeQuestion(1)], playerCount: 0),
+        () => engine.start(
+          questions: <Question>[_makeQuestion(1)],
+          playerCount: 0,
+        ),
         throwsArgumentError,
       );
       expect(engine.state, GameState.setup);

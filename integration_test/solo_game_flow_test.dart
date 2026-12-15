@@ -292,9 +292,8 @@ void main() {
 
         if (i == 1) {
           // Clear Q1's feedback SnackBar so the bottom lifeline bar is unobscured
-          ScaffoldMessenger.of(
-            tester.element(find.byType(QuestionScreen)),
-          ).clearSnackBars();
+          ScaffoldMessenger.of(tester.element(find.byType(QuestionScreen)))
+              .clearSnackBars();
           await tester.pumpAndSettle();
 
           final Finder fiftyFifty = find.text('50/50');
@@ -465,7 +464,10 @@ void main() {
       final List<Map<String, Object?>> pendingScores = await matchRepository
           .getPendingLeaderboardScores();
       expect(pendingScores, hasLength(1));
-      expect(pendingScores.first['participant_id'], history.first['participant_id']);
+      expect(
+        pendingScores.first['participant_id'],
+        history.first['participant_id'],
+      );
       expect(pendingScores.first['status'], 'pending');
     },
   );

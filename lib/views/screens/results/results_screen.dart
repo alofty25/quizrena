@@ -81,6 +81,14 @@ class _ResultsScreenState extends State<ResultsScreen> {
     }
     if (matchRepository == null) return;
 
+    // Pass-and-play rounds reach this screen without [players] too, so check
+    // the game itself: only one-player rounds are saved as solo matches
+    final GameViewModel? game = Provider.of<GameViewModel?>(
+      context,
+      listen: false,
+    );
+    if (game != null && game.playerNames.length > 1) return;
+
     try {
       authSession = Provider.of<AuthSessionViewModel?>(context, listen: false);
     } on ProviderNotFoundException {
@@ -89,8 +97,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
 
     _persistedSoloMatch = true;
     final String playerId = authSession?.userId ?? 'guest-local';
-    final String displayName =
-        authSession?.displayName ?? widget.playerName;
+    final String displayName = authSession?.displayName ?? widget.playerName;
     final bool isGuest = authSession?.isGuest ?? true;
 
     try {

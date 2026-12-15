@@ -239,84 +239,66 @@ void main() {
       expect(q5.newStreak, 1);
     });
 
-    test(
-      'computes time bonus proportionally for custom question durations and returns 0 when wrong',
-      () {
-        expect(
-          calculator.calculateTimeBonus(
-            isCorrect: true,
-            remainingSeconds: 5,
-            totalQuestionSeconds: 10,
-          ),
-          25,
-        );
-        expect(
-          calculator.calculateTimeBonus(
-            isCorrect: true,
-            remainingSeconds: 15,
-            totalQuestionSeconds: 20,
-          ),
-          38,
-        );
-        expect(
-          calculator.calculateTimeBonus(
-            isCorrect: true,
-            remainingSeconds: 10,
-            totalQuestionSeconds: 30,
-          ),
-          17,
-        );
-        expect(
-          calculator.calculateTimeBonus(
-            isCorrect: false,
-            remainingSeconds: 10,
-            totalQuestionSeconds: 10,
-          ),
-          0,
-        );
-      },
-    );
+    test('computes time bonus proportionally for custom question durations and returns 0 when wrong', () {
+      expect(
+        calculator.calculateTimeBonus(
+          isCorrect: true,
+          remainingSeconds: 5,
+          totalQuestionSeconds: 10,
+        ),
+        25,
+      );
+      expect(
+        calculator.calculateTimeBonus(
+          isCorrect: true,
+          remainingSeconds: 15,
+          totalQuestionSeconds: 20,
+        ),
+        38,
+      );
+      expect(
+        calculator.calculateTimeBonus(
+          isCorrect: true,
+          remainingSeconds: 10,
+          totalQuestionSeconds: 30,
+        ),
+        17,
+      );
+      expect(
+        calculator.calculateTimeBonus(
+          isCorrect: false,
+          remainingSeconds: 10,
+          totalQuestionSeconds: 10,
+        ),
+        0,
+      );
+    });
 
-    test(
-      'calculateStreakBonus handles wrong answers, caps at 100, and rejects negative values',
-      () {
-        expect(
-          calculator.calculateStreakBonus(
-            isCorrect: false,
-            streakAfterAnswer: 5,
-          ),
-          0,
-        );
-        expect(
-          calculator.calculateStreakBonus(
-            isCorrect: true,
-            streakAfterAnswer: 1,
-          ),
-          0,
-        );
-        expect(
-          calculator.calculateStreakBonus(
-            isCorrect: true,
-            streakAfterAnswer: 4,
-          ),
-          60,
-        );
-        expect(
-          calculator.calculateStreakBonus(
-            isCorrect: true,
-            streakAfterAnswer: 12,
-          ),
-          100,
-        );
-        expect(
-          () => calculator.calculateStreakBonus(
-            isCorrect: true,
-            streakAfterAnswer: -1,
-          ),
-          throwsArgumentError,
-        );
-      },
-    );
+    test('calculateStreakBonus handles wrong answers, caps at 100, and rejects negative values', () {
+      expect(
+        calculator.calculateStreakBonus(isCorrect: false, streakAfterAnswer: 5),
+        0,
+      );
+      expect(
+        calculator.calculateStreakBonus(isCorrect: true, streakAfterAnswer: 1),
+        0,
+      );
+      expect(
+        calculator.calculateStreakBonus(isCorrect: true, streakAfterAnswer: 4),
+        60,
+      );
+      expect(
+        calculator.calculateStreakBonus(isCorrect: true, streakAfterAnswer: 12),
+        100,
+      );
+      expect(
+        () => calculator.calculateStreakBonus(
+          isCorrect: true,
+          streakAfterAnswer: -1,
+        ),
+        throwsArgumentError,
+      );
+    });
 
     test('ScoreBreakdown supports value equality, hashCode, and toString', () {
       const ScoreBreakdown a = ScoreBreakdown(
@@ -347,19 +329,22 @@ void main() {
   });
 
   group('StreakCalculator - daily play streaks', () {
-    test('counts consecutive days ending today and deduplicates same-day matches', () {
-      final DateTime today = DateTime(2026, 12, 15, 14, 30);
-      final List<DateTime> played = <DateTime>[
-        DateTime(2026, 12, 15, 9, 0),
-        DateTime(2026, 12, 15, 13, 15),
-        DateTime(2026, 12, 14, 22, 0),
-        DateTime(2026, 12, 13, 8, 45),
-        // Gap on Dec 12 breaks the streak before Dec 11
-        DateTime(2026, 12, 11, 18, 0),
-      ];
+    test(
+      'counts consecutive days ending today and deduplicates same-day matches',
+      () {
+        final DateTime today = DateTime(2026, 12, 15, 14, 30);
+        final List<DateTime> played = <DateTime>[
+          DateTime(2026, 12, 15, 9, 0),
+          DateTime(2026, 12, 15, 13, 15),
+          DateTime(2026, 12, 14, 22, 0),
+          DateTime(2026, 12, 13, 8, 45),
+          // Gap on Dec 12 breaks the streak before Dec 11
+          DateTime(2026, 12, 11, 18, 0),
+        ];
 
-      expect(StreakCalculator.calculate(played, today), 3);
-    });
+        expect(StreakCalculator.calculate(played, today), 3);
+      },
+    );
 
     test('keeps streak alive when played yesterday but not yet today', () {
       final DateTime today = DateTime(2026, 12, 15, 10, 0);
@@ -375,7 +360,9 @@ void main() {
       final DateTime today = DateTime(2026, 12, 15, 10, 0);
       expect(StreakCalculator.calculate(const <DateTime>[], today), 0);
       expect(
-        StreakCalculator.calculate(<DateTime>[DateTime(2026, 12, 13, 20)], today),
+        StreakCalculator.calculate(<DateTime>[
+          DateTime(2026, 12, 13, 20),
+        ], today),
         0,
       );
     });

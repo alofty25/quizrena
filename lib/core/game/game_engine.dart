@@ -135,13 +135,12 @@ class GameEngine {
         final int cmp = _playerScores[b].compareTo(_playerScores[a]);
         return cmp != 0 ? cmp : a.compareTo(b);
       });
-    return List<({String name, int score})>.unmodifiable(<({
-      String name,
-      int score,
-    })>[
-      for (final int seat in seats)
-        (name: _playerNames[seat], score: _playerScores[seat]),
-    ]);
+    return List<({String name, int score})>.unmodifiable(
+      <({String name, int score})>[
+        for (final int seat in seats)
+          (name: _playerNames[seat], score: _playerScores[seat]),
+      ],
+    );
   }
 
   /// Whether the once-per-game 50/50 lifeline is still available for the

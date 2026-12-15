@@ -20,6 +20,7 @@ import 'data/datasources/remote/trivia_api.dart';
 import 'data/repositories/chat_repository.dart';
 import 'data/repositories/difficulty_repository.dart';
 import 'data/repositories/home_repository.dart';
+import 'data/repositories/match_repository.dart';
 import 'data/repositories/trivia_repository.dart';
 import 'firebase_options.dart';
 import 'routes/app_router.dart';
@@ -76,6 +77,8 @@ class QuizrenaApp extends StatefulWidget {
     this.settingsViewModel,
     this.database,
     this.difficultyModel,
+    this.triviaRepository,
+    this.matchRepository,
     this.authSession,
     this.gameViewModel,
     this.ttsService,
@@ -88,6 +91,8 @@ class QuizrenaApp extends StatefulWidget {
   final SettingsViewModel? settingsViewModel;
   final AppDatabase? database;
   final DifficultyModel? difficultyModel;
+  final TriviaRepository? triviaRepository;
+  final MatchRepository? matchRepository;
   final AuthSessionViewModel? authSession;
   final GameViewModel? gameViewModel;
   final TtsService? ttsService;
@@ -149,7 +154,12 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
           Provider<AppDatabase>.value(value: database),
           Provider<TriviaRepository?>(
             create: (_) =>
+                widget.triviaRepository ??
                 TriviaRepository(database: database, api: TriviaApi()),
+          ),
+          Provider<MatchRepository?>(
+            create: (_) =>
+                widget.matchRepository ?? MatchRepository(database: database),
           ),
           Provider<HomeRepository?>(
             create: (_) => HomeRepository(database: database),
@@ -161,6 +171,11 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
                 rule: AdaptiveDifficulty(difficultyModel),
               ),
             ),
+        ] else ...[
+          if (widget.triviaRepository != null)
+            Provider<TriviaRepository?>.value(value: widget.triviaRepository),
+          if (widget.matchRepository != null)
+            Provider<MatchRepository?>.value(value: widget.matchRepository),
         ],
         // Qiri's chat is for logged-in players only
         Provider<AuthSession?>(create: (_) => _SessionAuth(_authSession)),

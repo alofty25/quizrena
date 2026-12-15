@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -85,6 +88,56 @@ void main() {
 
     expect(find.text('What are lifelines?'), findsOneWidget);
     expect(find.text('50/50 removes two wrong answers.'), findsOneWidget);
+  });
+
+  testWidgets('a streaming reply grows and stays in view', (
+    WidgetTester tester,
+  ) async {
+    final StreamController<Uint8List> events = StreamController<Uint8List>();
+    await tester.pumpWidget(
+      buildScreen(fakeRepository(FakeAdapter(streams(events)))),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Tell me everything');
+    await tester.tap(find.byTooltip('Send'));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    events.add(sseEvent('Start.'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Start.'), findsOneWidget);
+
+    ScrollPosition position() => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(CustomScrollView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+
+    Future<void> addLines() async {
+      events.add(sseEvent('\nAnother line of the answer.' * 30));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await addLines();
+    expect(position().maxScrollExtent, greaterThan(0));
+    expect(position().extentAfter, closeTo(0, 1));
+
+    // Scrolling up to read stops the following
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 200));
+    await tester.pump();
+    final double reading = position().pixels;
+    await addLines();
+    expect(position().pixels, closeTo(reading, 1));
+
+    events.add(sseDone);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('without a chatbot Qiri just sleeps', (

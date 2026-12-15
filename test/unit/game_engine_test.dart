@@ -170,6 +170,57 @@ void main() {
       expect(engine.score, scoreAtFinish);
       expect(engine.answerRecords.length, 1);
     });
+
+    test('GameState.canTransitionTo enforces strict one-way lifecycle matrix', () {
+      expect(GameState.setup.canTransitionTo(GameState.setup), isFalse);
+      expect(GameState.setup.canTransitionTo(GameState.playing), isTrue);
+      expect(GameState.setup.canTransitionTo(GameState.finished), isFalse);
+
+      expect(GameState.playing.canTransitionTo(GameState.setup), isFalse);
+      expect(GameState.playing.canTransitionTo(GameState.playing), isFalse);
+      expect(GameState.playing.canTransitionTo(GameState.finished), isTrue);
+
+      expect(GameState.finished.canTransitionTo(GameState.setup), isFalse);
+      expect(GameState.finished.canTransitionTo(GameState.playing), isFalse);
+      expect(GameState.finished.canTransitionTo(GameState.finished), isFalse);
+    });
+
+    test('transitionTo rejects setup -> playing and allows playing -> finished', () {
+      final GameEngine engine = GameEngine(random: Random(2));
+
+      expect(
+        () => engine.transitionTo(GameState.playing),
+        throwsA(isA<GameStateException>()),
+      );
+      expect(engine.state, GameState.setup);
+
+      engine.start(questions: <Question>[_makeQuestion(1), _makeQuestion(2)]);
+      engine.transitionTo(GameState.finished);
+      expect(engine.state, GameState.finished);
+      expect(engine.currentQuestion, isNull);
+    });
+
+    test('rejects invalid playerCount and unknown chosenOption without mutating state', () {
+      final GameEngine engine = GameEngine(random: Random(3));
+
+      expect(
+        () => engine.start(questions: <Question>[_makeQuestion(1)], playerCount: 0),
+        throwsArgumentError,
+      );
+      expect(engine.state, GameState.setup);
+
+      final Question q1 = _makeQuestion(1);
+      engine.start(questions: <Question>[q1, _makeQuestion(2)]);
+
+      expect(
+        () => engine.submitAnswer('Not An Option', remainingSeconds: 10),
+        throwsArgumentError,
+      );
+      expect(engine.state, GameState.playing);
+      expect(engine.currentIndex, 0);
+      expect(engine.score, 0);
+      expect(engine.answerRecords, isEmpty);
+    });
   });
 
   group('GameEngine - lifelines', () {
@@ -401,6 +452,162 @@ void main() {
       );
       expect(packRow['cached_question_id'], isNull);
       expect(packRow['pack_question_id'], questions[1].id);
+    });
+
+    test('50/50 followed by remaining wrong answer or timeout preserves usedFiftyFifty and clears eliminated options', () {
+      // Case A: Choose the remaining wrong option after 50/50
+      final GameEngine wrongEngine = GameEngine(random: Random(11));
+      final Question q1 = _makeQuestion(1);
+      final Question q2 = _makeQuestion(2);
+      wrongEngine.start(questions: <Question>[q1, q2], secondsPerQuestion: 15);
+
+      final List<String> remaining = wrongEngine.useFiftyFifty();
+      final String survivingWrong = remaining.firstWhere(
+        (String o) => o != q1.correctAnswer,
+      );
+      final MatchAnswerRecord wrongRecord = wrongEngine.submitAnswer(
+        survivingWrong,
+        remainingSeconds: 10,
+      );
+      expect(wrongRecord.isCorrect, isFalse);
+      expect(wrongRecord.usedFiftyFifty, isTrue);
+      expect(wrongRecord.pointsEarned, 0);
+      expect(wrongEngine.currentStreak, 0);
+      expect(wrongEngine.eliminatedOptions, isEmpty);
+      expect(wrongEngine.visibleOptions, orderedEquals(q2.options));
+
+      // Case B: Timeout after 50/50 on the last question
+      final GameEngine timeoutEngine = GameEngine(random: Random(12));
+      timeoutEngine.start(questions: <Question>[q1], secondsPerQuestion: 15);
+      timeoutEngine.useFiftyFifty();
+      final MatchAnswerRecord timeoutRecord = timeoutEngine.handleTimeout();
+      expect(timeoutEngine.state, GameState.finished);
+      expect(timeoutRecord.wasTimedOut, isTrue);
+      expect(timeoutRecord.usedFiftyFifty, isTrue);
+      expect(timeoutEngine.eliminatedOptions, isEmpty);
+    });
+  });
+
+  group('GameEngine - pass-and-play turn order & per-player tracking', () {
+    test('rotates turns round-robin across 3 players on answers, skips, and timeouts', () {
+      final GameEngine engine = GameEngine(random: Random(20));
+      final List<Question> questions = <Question>[
+        for (int i = 1; i <= 6; i++) _makeQuestion(i),
+      ];
+      engine.start(
+        questions: questions,
+        secondsPerQuestion: 15,
+        playerNames: <String>['Alice', 'Bob', 'Cara'],
+      );
+
+      expect(engine.playerCount, 3);
+      expect(engine.playerNames, <String>['Alice', 'Bob', 'Cara']);
+      expect(engine.activePlayerIndex, 0);
+      expect(engine.activePlayerName, 'Alice');
+
+      // Q1 (Alice): correct -> 150 pts, streak 1; turn advances to Bob
+      engine.submitAnswer(questions[0].correctAnswer, remainingSeconds: 15);
+      expect(engine.activePlayerIndex, 1);
+      expect(engine.activePlayerName, 'Bob');
+
+      // Q2 (Bob): skips -> 0 pts, streak 0; turn advances to Cara
+      engine.skipQuestion(remainingSeconds: 12);
+      expect(engine.activePlayerIndex, 2);
+      expect(engine.activePlayerName, 'Cara');
+
+      // Q3 (Cara): timeout -> 0 pts, streak 0; turn wraps back to Alice
+      engine.handleTimeout();
+      expect(engine.activePlayerIndex, 0);
+      expect(engine.activePlayerName, 'Alice');
+
+      // Q4 (Alice): 2nd consecutive correct -> 100 + 50 + 20 = 170 pts (streak preserved!)
+      engine.submitAnswer(questions[3].correctAnswer, remainingSeconds: 15);
+      expect(engine.scoreFor(0), 320);
+      expect(engine.currentStreakFor(0), 2);
+      expect(engine.maxStreakFor(0), 2);
+      expect(engine.correctCountFor(0), 2);
+      expect(engine.activePlayerIndex, 1);
+
+      // Q5 (Bob): correct -> 100 + 40 + 0 = 140 pts; turn advances to Cara
+      engine.submitAnswer(questions[4].correctAnswer, remainingSeconds: 12);
+      expect(engine.scoreFor(1), 140);
+      expect(engine.currentStreakFor(1), 1);
+      expect(engine.activePlayerIndex, 2);
+
+      // Q6 (Cara): wrong -> 0 pts; session finishes
+      engine.submitAnswer(
+        questions[5].incorrectAnswers.first,
+        remainingSeconds: 8,
+      );
+      expect(engine.state, GameState.finished);
+      expect(engine.scoreFor(2), 0);
+      expect(engine.correctCountFor(2), 0);
+
+      // Standings ranked descending by score
+      expect(engine.playerStandings, <({String name, int score})>[
+        (name: 'Alice', score: 320),
+        (name: 'Bob', score: 140),
+        (name: 'Cara', score: 0),
+      ]);
+    });
+
+    test('preserves seat order on score ties in 4-player pass-and-play', () {
+      final GameEngine engine = GameEngine(random: Random(21));
+      final List<Question> questions = <Question>[
+        for (int i = 1; i <= 4; i++) _makeQuestion(i),
+      ];
+      engine.start(
+        questions: questions,
+        secondsPerQuestion: 15,
+        playerNames: <String>['P1', 'P2', 'P3', 'P4'],
+      );
+
+      // P1 and P3 both earn 150; P2 earns 100; P4 earns 0.
+      engine.submitAnswer(questions[0].correctAnswer, remainingSeconds: 15);
+      engine.submitAnswer(questions[1].correctAnswer, remainingSeconds: 0);
+      engine.submitAnswer(questions[2].correctAnswer, remainingSeconds: 15);
+      engine.submitAnswer(
+        questions[3].incorrectAnswers.first,
+        remainingSeconds: 10,
+      );
+
+      expect(engine.state, GameState.finished);
+      expect(engine.playerStandings, <({String name, int score})>[
+        (name: 'P1', score: 150),
+        (name: 'P3', score: 150),
+        (name: 'P2', score: 100),
+        (name: 'P4', score: 0),
+      ]);
+    });
+
+    test('validates playerNames uniqueness, non-blank entries, and playerCount consistency', () {
+      final GameEngine engine = GameEngine(random: Random(22));
+      final List<Question> qs = <Question>[_makeQuestion(1)];
+
+      expect(
+        () => engine.start(questions: qs, playerNames: const <String>[]),
+        throwsArgumentError,
+      );
+      expect(
+        () => engine.start(questions: qs, playerNames: <String>['Alice', '  ']),
+        throwsArgumentError,
+      );
+      expect(
+        () => engine.start(
+          questions: qs,
+          playerNames: <String>['Alice', 'alice'],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => engine.start(
+          questions: qs,
+          playerCount: 3,
+          playerNames: <String>['Alice', 'Bob'],
+        ),
+        throwsArgumentError,
+      );
+      expect(engine.state, GameState.setup);
     });
   });
 }

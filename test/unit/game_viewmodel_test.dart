@@ -608,6 +608,121 @@ void main() {
       vm.tickTimer();
       expect(vm.state, GameState.setup);
       expect(vm.remainingSeconds, 0);
+      expect(vm.remainingProgress, 0.0);
+      expect(vm.accuracy, 0.0);
+    });
+
+    test('endGame cancels active timer, clears selection, and keeps recorded score', () {
+      final _FakeClock clock = _FakeClock();
+      final List<_FakeTimer> createdTimers = <_FakeTimer>[];
+      final GameViewModel vm = GameViewModel(
+        random: Random(8),
+        clock: clock.call,
+        timerFactory: (Duration duration, void Function(Timer) callback) {
+          final _FakeTimer timer = _FakeTimer(callback);
+          createdTimers.add(timer);
+          return timer;
+        },
+      );
+      addTearDown(vm.dispose);
+
+      final List<Question> questions = <Question>[
+        _makeQuestion(1),
+        _makeQuestion(2),
+      ];
+      vm.startGame(questions: questions, secondsPerQuestion: 15);
+      vm.submitAnswer(questions[0].correctAnswer);
+      vm.selectOption(questions[1].options.first);
+      expect(createdTimers.last.isActive, isTrue);
+
+      vm.endGame();
+      expect(vm.state, GameState.finished);
+      expect(createdTimers.last.isActive, isFalse);
+      expect(vm.selectedOption, isNull);
+      expect(vm.remainingSeconds, 0);
+      expect(vm.score, 150);
+      expect(vm.answerRecords.length, 1);
+    });
+  });
+
+  group('GameViewModel - pass-and-play turn order & notifications', () {
+    test('advances activePlayerName and resets countdown between player turns', () {
+      final _FakeClock clock = _FakeClock();
+      final GameViewModel vm = GameViewModel(
+        random: Random(15),
+        clock: clock.call,
+        enableAutoTimer: false,
+      );
+      addTearDown(vm.dispose);
+
+      final List<Question> questions = <Question>[
+        _makeQuestion(1),
+        _makeQuestion(2),
+        _makeQuestion(3),
+        _makeQuestion(4),
+      ];
+      vm.startGame(
+        questions: questions,
+        secondsPerQuestion: 15,
+        playerNames: <String>['Mina', 'Sara'],
+      );
+
+      expect(vm.playerCount, 2);
+      expect(vm.playerNames, <String>['Mina', 'Sara']);
+      expect(vm.activePlayerIndex, 0);
+      expect(vm.activePlayerName, 'Mina');
+
+      // Mina answers Q1 after 3s (12s left -> 100 + 40 = 140)
+      clock.advance(const Duration(seconds: 3));
+      vm.submitAnswer(questions[0].correctAnswer);
+      expect(vm.activePlayerIndex, 1);
+      expect(vm.activePlayerName, 'Sara');
+      expect(vm.remainingSeconds, 15);
+      expect(vm.scoreFor(0), 140);
+      expect(vm.scoreFor(1), 0);
+
+      // Sara uses 50/50 and answers Q2 at 0s elapsed (-> 150)
+      vm.useFiftyFifty();
+      expect(vm.isFiftyFiftyAvailableFor(1), isFalse);
+      expect(vm.isFiftyFiftyAvailableFor(0), isTrue);
+      vm.submitAnswer(questions[1].correctAnswer);
+      expect(vm.activePlayerIndex, 0);
+      expect(vm.activePlayerName, 'Mina');
+      expect(vm.isFiftyFiftyAvailable, isTrue);
+
+      // Mina answers Q3 correctly (streak 2 -> +20 bonus = 170, total 310)
+      vm.submitAnswer(questions[2].correctAnswer);
+      expect(vm.scoreFor(0), 310);
+      expect(vm.currentStreakFor(0), 2);
+      expect(vm.maxStreakFor(0), 2);
+      expect(vm.correctCountFor(0), 2);
+
+      // Sara times out on Q4 -> game finishes
+      clock.advance(const Duration(seconds: 15));
+      vm.tickTimer();
+      expect(vm.state, GameState.finished);
+      expect(vm.playerStandings, <({String name, int score})>[
+        (name: 'Mina', score: 310),
+        (name: 'Sara', score: 150),
+      ]);
+    });
+
+    test('setActivePlayer updates active seat and notifies listeners', () {
+      final GameViewModel vm = GameViewModel(enableAutoTimer: false);
+      addTearDown(vm.dispose);
+
+      vm.startGame(
+        questions: <Question>[_makeQuestion(1), _makeQuestion(2)],
+        playerNames: <String>['P1', 'P2'],
+      );
+
+      int notifications = 0;
+      vm.addListener(() => notifications++);
+
+      vm.setActivePlayer(1);
+      expect(vm.activePlayerIndex, 1);
+      expect(vm.activePlayerName, 'P2');
+      expect(notifications, 1);
     });
   });
 }

@@ -185,4 +185,83 @@ void main() {
       },
     );
   });
+
+  group('MatchRepository - challenges', () {
+    Future<SavedMatchResult> attempt(
+      int score, {
+      String challengeId = 'challenge-1',
+      String playerId = 'uid-1',
+      String displayName = 'Mona',
+    }) {
+      return repository.saveChallengeMatch(
+        challengeId: challengeId,
+        playerId: playerId,
+        displayName: displayName,
+        records: _records(5),
+        score: score,
+        bestStreak: 4,
+      );
+    }
+
+    test('saves the first attempt and queues its result', () async {
+      final SavedMatchResult saved = await attempt(580);
+
+      expect(saved.isRepeat, isFalse);
+      final Map<String, Object?> match = (await database.matches.findById(
+        saved.matchId,
+      ))!;
+      expect(match['mode'], 'challenge');
+      expect(match['challenge_id'], 'challenge-1');
+      expect(await database.pendingScores.countWaiting(), 1);
+    });
+
+    test('a second attempt does not change the recorded result', () async {
+      final SavedMatchResult first = await attempt(300);
+      now = now.add(const Duration(days: 8));
+      final SavedMatchResult second = await attempt(900);
+
+      expect(second.isRepeat, isTrue);
+      expect(second.matchId, first.matchId);
+      expect(second.participantId, first.participantId);
+      expect(second.weekKey, first.weekKey);
+
+      final List<Map<String, Object?>> history = await repository.getHistory(
+        'uid-1',
+      );
+      expect(history.single['score'], 300);
+      expect(await database.pendingScores.countWaiting(), 1);
+    });
+
+    test('two attempts saved at the same time keep one', () async {
+      final List<SavedMatchResult> saved = await Future.wait([
+        attempt(300),
+        attempt(900),
+      ]);
+
+      expect(saved.where((SavedMatchResult s) => s.isRepeat), hasLength(1));
+      expect(await repository.getHistory('uid-1'), hasLength(1));
+    });
+
+    test('another player on this phone has their own first attempt', () async {
+      await attempt(300);
+      final SavedMatchResult other = await attempt(
+        900,
+        playerId: 'uid-2',
+        displayName: 'Omar',
+      );
+
+      expect(other.isRepeat, isFalse);
+      expect((await repository.getHistory('uid-2')).single['score'], 900);
+    });
+
+    test('another challenge counts separately', () async {
+      await attempt(300);
+
+      expect(
+        (await attempt(900, challengeId: 'challenge-2')).isRepeat,
+        isFalse,
+      );
+      expect(await repository.getHistory('uid-1'), hasLength(2));
+    });
+  });
 }

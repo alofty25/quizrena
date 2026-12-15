@@ -53,6 +53,25 @@ class MatchDao {
     );
   }
 
+  /// The player's finished attempt at a challenge, if any. Each row: match_id,
+  /// participant_id, finished_at. Uses idx_matches_challenge.
+  Future<Map<String, Object?>?> findChallengeAttempt(
+    String challengeId,
+    String playerId,
+  ) async {
+    final List<Map<String, Object?>> rows = await db.rawQuery(
+      'SELECT m.id AS match_id, p.id AS participant_id, m.finished_at '
+      'FROM matches m '
+      'JOIN match_participants p ON p.match_id = m.id '
+      "WHERE m.challenge_id = ? AND m.status = 'finished' "
+      'AND p.player_id = ? '
+      'ORDER BY m.finished_at '
+      'LIMIT 1',
+      <Object?>[challengeId, playerId],
+    );
+    return rows.isEmpty ? null : rows.first;
+  }
+
   /// Was the daily challenge of [dailyDate] ('YYYY-MM-DD') finished?
   Future<bool> isDailyPlayed(String dailyDate) async {
     final List<Map<String, Object?>> rows = await db.query(

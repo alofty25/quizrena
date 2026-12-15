@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../../core/utils/uuid.dart';
 import '../datasources/local/app_database.dart';
 import '../models/match_answer_record.dart';
 import '../models/question_model.dart';
@@ -29,7 +30,6 @@ class MatchRepository {
 
   final AppDatabase _database;
   final DateTime Function() _clock;
-  int _idSequence = 0;
 
   /// Persists a finished solo match atomically and queues its participant score
   /// in `pending_scores` for leaderboard synchronization.
@@ -64,9 +64,9 @@ class MatchRepository {
               (int sum, MatchAnswerRecord r) => sum + r.timeTakenMs,
             ));
 
-    final int seq = ++_idSequence;
-    final String matchId = 'match-$finishedAtMs-$seq';
-    final String participantId = 'part-$finishedAtMs-$seq';
+    final String matchId = newUuid();
+    // Also the id of the score's Firestore document
+    final String participantId = newUuid();
     final String weekKey = isoWeekKey(finishedTime.toUtc());
     final String normalizedNickname = _normalizeNickname(displayName);
     final int correctCount = records

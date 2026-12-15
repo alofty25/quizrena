@@ -134,6 +134,26 @@ void main() {
       expect(await database.pendingScores.countWaiting(), 2);
     });
 
+    test('two matches finished at the same moment get different ids', () async {
+      Future<SavedMatchResult> save(MatchRepository phone) =>
+          phone.saveSoloMatch(
+            playerId: 'uid-solo-4',
+            displayName: 'Ahmed',
+            records: _records(5),
+            score: 400,
+            bestStreak: 2,
+          );
+
+      final SavedMatchResult first = await save(repository);
+      // A new repository, like a second phone or an app restart
+      final SavedMatchResult second = await save(
+        MatchRepository(database: database, clock: () => now),
+      );
+
+      expect(first.matchId, isNot(second.matchId));
+      expect(first.participantId, isNot(second.participantId));
+    });
+
     test('rejects invalid question counts outside [5, 50]', () async {
       await expectLater(
         () => repository.saveSoloMatch(

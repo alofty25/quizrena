@@ -78,4 +78,24 @@ class MatchParticipantDao {
       <Object?>[?playerId, limit],
     );
   }
+
+  Future<List<Map<String, Object?>>> findRecentAccuracy({
+    String? playerId,
+    int limit = 10,
+  }) {
+    final String player = playerId == null
+        ? 'AND p.seat = 1 '
+        : 'AND p.player_id = ? ';
+    return db.rawQuery(
+      'SELECT m.finished_at, p.correct_count AS correct, '
+      'm.question_count AS total '
+      'FROM match_participants p '
+      'JOIN matches m ON m.id = p.match_id '
+      "WHERE m.status = 'finished' AND m.finished_at IS NOT NULL "
+      '$player'
+      'ORDER BY m.finished_at DESC '
+      'LIMIT ?',
+      <Object?>[?playerId, limit],
+    );
+  }
 }

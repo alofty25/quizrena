@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +9,7 @@ import 'core/config/chatbot_config.dart';
 import 'core/game/adaptive_difficulty.dart';
 import 'core/game/difficulty_model.dart';
 import 'core/services/auth_session.dart';
+import 'core/services/connectivity_service.dart';
 import 'core/services/flutter_tts_service.dart';
 import 'core/services/microphone_permission_service.dart';
 import 'core/services/ml_kit_translator_service.dart';
@@ -13,6 +17,7 @@ import 'core/services/speech_recognition_service.dart';
 import 'core/services/speech_to_text_service.dart';
 import 'core/services/tts_service.dart';
 import 'core/theme/app_theme.dart';
+import 'data/datasources/firebase/score_remote_data_source.dart';
 import 'data/datasources/local/app_database.dart';
 import 'data/datasources/local/database_key.dart';
 import 'data/datasources/local/database_lifecycle.dart';
@@ -22,6 +27,7 @@ import 'data/repositories/chat_repository.dart';
 import 'data/repositories/difficulty_repository.dart';
 import 'data/repositories/home_repository.dart';
 import 'data/repositories/match_repository.dart';
+import 'data/repositories/score_sync_repository.dart';
 import 'data/repositories/translation_repository.dart';
 import 'data/repositories/trivia_repository.dart';
 import 'firebase_options.dart';
@@ -31,6 +37,7 @@ import 'viewmodels/auth_session_viewmodel.dart';
 import 'viewmodels/game_viewmodel.dart';
 import 'viewmodels/question_language_viewmodel.dart';
 import 'viewmodels/settings_viewmodel.dart';
+import 'viewmodels/sync_view_model.dart';
 import 'viewmodels/theme_viewmodel.dart';
 
 Future<void> main() async {
@@ -66,6 +73,18 @@ Future<void> main() async {
     listenToFirebase: true,
   );
 
+  // Uploads queued scores. Started after DatabaseLifecycle, so on resume the
+  // database is reopened first.
+  final SyncViewModel syncViewModel = SyncViewModel(
+    repository: ScoreSyncRepository(
+      database: database,
+      remote: FirestoreScoreDataSource(FirebaseFirestore.instance),
+    ),
+    connectivity: ConnectivityPlusService(),
+    session: authSession,
+  );
+  unawaited(syncViewModel.start());
+
   runApp(
     QuizrenaApp(
       themeViewModel: themeViewModel,
@@ -74,6 +93,7 @@ Future<void> main() async {
       database: database,
       difficultyModel: difficultyModel,
       authSession: authSession,
+      syncViewModel: syncViewModel,
     ),
   );
 }
@@ -91,6 +111,7 @@ class QuizrenaApp extends StatefulWidget {
     this.triviaRepository,
     this.matchRepository,
     this.authSession,
+    this.syncViewModel,
     this.gameViewModel,
     this.ttsService,
     this.speechService,
@@ -106,6 +127,7 @@ class QuizrenaApp extends StatefulWidget {
   final TriviaRepository? triviaRepository;
   final MatchRepository? matchRepository;
   final AuthSessionViewModel? authSession;
+  final SyncViewModel? syncViewModel;
   final GameViewModel? gameViewModel;
   final TtsService? ttsService;
   final SpeechRecognitionService? speechService;
@@ -161,6 +183,7 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
     final SettingsViewModel? settingsViewModel = widget.settingsViewModel;
     final QuestionLanguageViewModel? questionLanguageViewModel =
         widget.questionLanguageViewModel;
+    final SyncViewModel? syncViewModel = widget.syncViewModel;
 
     return MultiProvider(
       providers: [
@@ -233,6 +256,8 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
             value: questionLanguageViewModel,
           ),
         ChangeNotifierProvider<AuthSessionViewModel>.value(value: _authSession),
+        if (syncViewModel != null)
+          ChangeNotifierProvider<SyncViewModel>.value(value: syncViewModel),
         ChangeNotifierProvider<GameViewModel>.value(value: _gameViewModel),
       ],
       child: Consumer<ThemeViewModel>(

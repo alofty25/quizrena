@@ -13,6 +13,7 @@ import 'package:quizrena/routes/app_routes.dart';
 import 'package:quizrena/routes/route_guards.dart';
 import 'package:quizrena/viewmodels/auth_session_viewmodel.dart';
 import 'package:quizrena/viewmodels/game_viewmodel.dart';
+import 'package:quizrena/viewmodels/sync_view_model.dart';
 import 'package:quizrena/views/screens/leaderboard_profile/leaderboard_profile_screen.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
 import 'package:quizrena/views/screens/results/widgets/fireworks_overlay.dart';
@@ -96,6 +97,11 @@ class _ResultsScreenState extends State<ResultsScreen> {
       authSession = null;
     }
 
+    final SyncViewModel? sync = Provider.of<SyncViewModel?>(
+      context,
+      listen: false,
+    );
+
     _persistedSoloMatch = true;
     final String playerId = authSession?.userId ?? 'guest-local';
     final String displayName = authSession?.displayName ?? widget.playerName;
@@ -113,6 +119,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
         usedSkip: widget.usedSkip,
         difficulty: widget.difficulty,
       );
+      unawaited(sync?.sync());
     } on Object catch (error) {
       debugPrint('Failed to persist solo match result: $error');
     }

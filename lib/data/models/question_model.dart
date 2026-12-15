@@ -3,6 +3,10 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+/// Arabic text of a [Question]. [options] follow the order of
+/// [Question.options].
+typedef QuestionTranslation = ({String question, List<String> options});
+
 /// A trivia question from the Open Trivia Database.
 ///
 /// Questions are requested with `encode=base64`
@@ -25,6 +29,7 @@ class Question {
     required this.correctAnswer,
     required List<String> incorrectAnswers,
     required List<String> options,
+    this.translation,
   }) : incorrectAnswers = List<String>.unmodifiable(incorrectAnswers),
        options = List<String>.unmodifiable(options);
 
@@ -55,6 +60,53 @@ class Question {
   /// lifetime of the object — and persisted to SQLite — so `option B`
   /// stays `option B` across screen rotations and voice commands.
   final List<String> options;
+
+  /// Arabic text for this round, null when it is played as written. Only for
+  /// display: answers are always checked against the original text.
+  final QuestionTranslation? translation;
+
+  static final RegExp _arabicLetters = RegExp(r'[\u0600-\u06FF]');
+
+  /// Whether the question was already written in Arabic.
+  bool get isWrittenInArabic => _arabicLetters.hasMatch(question);
+
+  /// Whether the player sees this question in Arabic.
+  bool get isShownInArabic => translation != null || isWrittenInArabic;
+
+  /// Question text to show on screen.
+  String get displayQuestion => translation?.question ?? question;
+
+  /// Text to show for one of the original [options].
+  String displayOption(String option) {
+    final int index = options.indexOf(option);
+    if (translation == null || index == -1) {
+      return option;
+    }
+    return translation!.options[index];
+  }
+
+  /// Like [displayOption], to use inside an English sentence. The invisible
+  /// isolate marks keep Arabic words and numbers in the right order.
+  String inlineOption(String option) {
+    return translation == null
+        ? option
+        : '\u2068${displayOption(option)}\u2069';
+  }
+
+  /// Copy of this question shown with [translation], or as written when null.
+  Question withTranslation(QuestionTranslation? translation) {
+    return Question._(
+      id: id,
+      category: category,
+      type: type,
+      difficulty: difficulty,
+      question: question,
+      correctAnswer: correctAnswer,
+      incorrectAnswers: incorrectAnswers,
+      options: options,
+      translation: translation,
+    );
+  }
 
   /// Index of [correctAnswer] inside [options], or -1 if absent.
   int get correctOptionIndex => options.indexOf(correctAnswer);

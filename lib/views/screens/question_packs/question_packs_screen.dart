@@ -16,6 +16,7 @@ import 'package:quizrena/views/screens/question_packs/pack_draft.dart';
 import 'package:quizrena/views/screens/question_packs/sample_packs.dart';
 import 'package:quizrena/views/screens/question_packs/widgets/pack_editor.dart';
 import 'package:quizrena/views/screens/question_packs/widgets/pack_list.dart';
+import 'package:quizrena/views/widgets/prepare_round.dart';
 import 'package:quizrena/views/widgets/voice_command_button.dart';
 import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
 import 'package:quizrena/core/validators/question_validator.dart';
@@ -79,7 +80,7 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
     _toast('Pack saved');
   }
 
-  void _play() {
+  Future<void> _play() async {
     final String? playError = QuestionValidator.validatePlayable(
       _draft.questions,
     );
@@ -87,10 +88,11 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
       _toast(playError);
       return;
     }
-    final List<Question> questions = questionsFromPack(
-      _draft.questions,
-      packName: _draft.name.text.trim(),
+    final List<Question> questions = await prepareRound(
+      context,
+      questionsFromPack(_draft.questions, packName: _draft.name.text.trim()),
     );
+    if (!mounted) return;
     final GameViewModel? gameViewModel = Provider.of<GameViewModel?>(
       context,
       listen: false,

@@ -285,6 +285,10 @@ class _QuestionScreenState extends State<QuestionScreen>
     if (tts == null || (!force && !_autoReadEnabled)) {
       return;
     }
+    // The voice only speaks English
+    if (!force && (_viewModel.currentQuestion?.isShownInArabic ?? false)) {
+      return;
+    }
     final String prompt = QuestionSpeechFormatter.format(
       question: _viewModel.currentQuestion?.question ?? '',
       options: _activeOptions,
@@ -623,13 +627,16 @@ class _QuestionScreenState extends State<QuestionScreen>
     if (recordCount > _lastObservedRecordCount) {
       _lastObservedRecordCount = recordCount;
       final MatchAnswerRecord last = _viewModel.answerRecords.last;
+      final String correctAnswer = last.question.inlineOption(
+        last.question.correctAnswer,
+      );
       final String message = last.wasTimedOut
-          ? "Time's up! Correct answer: ${last.question.correctAnswer}"
+          ? "Time's up! Correct answer: $correctAnswer"
           : last.wasSkipped
           ? 'Question skipped'
           : last.isCorrect
           ? 'Correct! +${last.pointsEarned} pts'
-          : 'Wrong — Correct answer: ${last.question.correctAnswer}';
+          : 'Wrong — Correct answer: $correctAnswer';
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -830,6 +837,9 @@ class _QuestionScreenState extends State<QuestionScreen>
           }
 
           final List<String> options = activeQuestion.options;
+          final TextDirection? textDirection = activeQuestion.isShownInArabic
+              ? TextDirection.rtl
+              : null;
           final int totalQuestions = _viewModel.questions.length;
           final int questionNumber = isFinished
               ? totalQuestions
@@ -884,7 +894,12 @@ class _QuestionScreenState extends State<QuestionScreen>
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: <Widget>[
-                                    QuestionCard(text: activeQuestion.question),
+                                    QuestionCard(
+                                      text: activeQuestion.displayQuestion,
+                                      textDirection: textDirection,
+                                      isTranslated:
+                                          activeQuestion.translation != null,
+                                    ),
                                     const SizedBox(height: AppSpacing.md),
                                     AnswerOptionsLayout(
                                       twoColumns: QuestionScreen.useTwoColumns(
@@ -896,7 +911,10 @@ class _QuestionScreenState extends State<QuestionScreen>
                                             label: String.fromCharCode(
                                               firstLabel + i,
                                             ),
-                                            text: options[i],
+                                            text: activeQuestion.displayOption(
+                                              options[i],
+                                            ),
+                                            textDirection: textDirection,
                                             state: _stateFor(options[i]),
                                             onTap: isFinished
                                                 ? null

@@ -20,6 +20,7 @@ import 'package:quizrena/views/screens/results/widgets/player_ranking_list.dart'
 import 'package:quizrena/views/screens/results/widgets/results_actions.dart';
 import 'package:quizrena/views/screens/results/widgets/review_list_item.dart';
 import 'package:quizrena/views/screens/results/widgets/score_summary_card.dart';
+import 'package:quizrena/views/widgets/prepare_round.dart';
 import 'package:quizrena/views/widgets/voice_command_button.dart';
 import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
 
@@ -319,7 +320,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
     );
   }
 
-  void _playAgain(BuildContext context) {
+  Future<void> _playAgain(BuildContext context) async {
     if (widget.onPlayAgain != null) {
       widget.onPlayAgain!();
       return;
@@ -329,11 +330,14 @@ class _ResultsScreenState extends State<ResultsScreen> {
       context,
       listen: false,
     );
-    final List<Question> questions =
+    List<Question> questions =
         gameViewModel != null && gameViewModel.questions.isNotEmpty
         ? List<Question>.from(gameViewModel.questions)
         : widget.records.map((MatchAnswerRecord r) => r.question).toList();
     if (questions.isEmpty) return;
+
+    questions = await prepareRound(context, questions);
+    if (!context.mounted) return;
 
     if (gameViewModel != null) {
       final int secondsPerQuestion = gameViewModel.secondsPerQuestion;

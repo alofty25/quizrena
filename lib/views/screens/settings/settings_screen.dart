@@ -92,6 +92,25 @@ class SettingsScreen extends StatelessWidget {
                         onChanged: settings.setAutoReadQuestions,
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      'Notifications',
+                      style: textTheme.titleSmall?.copyWith(
+                        color: scheme.primary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Card(
+                      child: SwitchListTile(
+                        secondary: const Icon(Icons.notifications_rounded),
+                        title: const Text('Notifications'),
+                        subtitle: const Text(
+                          'Daily challenge, streak and challenge alerts',
+                        ),
+                        value: settings.notificationsEnabled,
+                        onChanged: settings.setNotificationsEnabled,
+                      ),
+                    ),
                     if (hasQuestionLanguage) ...<Widget>[
                       const SizedBox(height: AppSpacing.lg),
                       Text(

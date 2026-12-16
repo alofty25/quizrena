@@ -52,10 +52,13 @@ void main() {
       settingsViewModel: settings,
     );
 
-    final Switch switchWidget = tester.widget<Switch>(find.byType(Switch));
-    expect(switchWidget.value, isTrue);
+    final Finder autoReadTile = find.widgetWithText(
+      SwitchListTile,
+      'Auto-read questions',
+    );
+    expect(tester.widget<SwitchListTile>(autoReadTile).value, isTrue);
 
-    await tester.tap(find.text('Auto-read questions'));
+    await tester.tap(autoReadTile);
     await tester.pump();
 
     expect(settings.autoReadQuestions, isFalse);

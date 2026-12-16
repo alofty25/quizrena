@@ -81,4 +81,7 @@ void main() {
       expect(summary('arena').title, 'arena');
     });
   });
+  test('dateLabel is day/month/year', () {
+    expect(summary('solo').dateLabel, '10/12/2026');
+  });
 }

@@ -3,20 +3,29 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants/storage_keys.dart';
 
-/// ViewModel that owns persisted app settings, starting with voice auto-read.
+/// ViewModel that owns persisted app settings: voice auto-read and
+/// notifications on/off.
 ///
 /// Views observe it via Provider and mutations persist to [SharedPreferences].
 class SettingsViewModel extends ChangeNotifier {
-  SettingsViewModel({bool initialAutoReadQuestions = defaultAutoReadQuestions})
-    : _autoReadQuestions = initialAutoReadQuestions;
+  SettingsViewModel({
+    bool initialAutoReadQuestions = defaultAutoReadQuestions,
+    bool initialNotificationsEnabled = defaultNotificationsEnabled,
+  }) : _autoReadQuestions = initialAutoReadQuestions,
+       _notificationsEnabled = initialNotificationsEnabled;
 
   static const bool defaultAutoReadQuestions = true;
+  static const bool defaultNotificationsEnabled = true;
 
   bool _autoReadQuestions;
+  bool _notificationsEnabled;
   bool _loaded = false;
 
   /// Whether questions and their options A–D are read aloud automatically.
   bool get autoReadQuestions => _autoReadQuestions;
+
+  /// Whether reminders and challenge alerts are on.
+  bool get notificationsEnabled => _notificationsEnabled;
 
   /// Whether persisted settings have been loaded at least once.
   bool get isLoaded => _loaded;
@@ -27,6 +36,9 @@ class SettingsViewModel extends ChangeNotifier {
     _autoReadQuestions =
         prefs.getBool(StorageKeys.autoReadQuestions) ??
         defaultAutoReadQuestions;
+    _notificationsEnabled =
+        prefs.getBool(StorageKeys.notificationsEnabled) ??
+        defaultNotificationsEnabled;
     _loaded = true;
     notifyListeners();
   }
@@ -49,5 +61,17 @@ class SettingsViewModel extends ChangeNotifier {
   /// Flips [autoReadQuestions] and persists the new value.
   Future<void> toggleAutoReadQuestions() {
     return setAutoReadQuestions(!_autoReadQuestions);
+  }
+
+  /// Updates [notificationsEnabled], notifies listeners immediately, and
+  /// persists the choice locally.
+  Future<void> setNotificationsEnabled(bool enabled) async {
+    if (enabled == _notificationsEnabled) {
+      return;
+    }
+    _notificationsEnabled = enabled;
+    notifyListeners();
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(StorageKeys.notificationsEnabled, enabled);
   }
 }

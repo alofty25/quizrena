@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:quizrena/data/datasources/firebase/profile_remote_data_source.dart';
 import 'package:quizrena/data/datasources/local/app_database.dart';
+import 'package:quizrena/data/models/match_answer_record.dart';
 import 'package:quizrena/data/models/profile_stats.dart';
+import 'package:quizrena/data/models/question_model.dart';
 
 class ProfileRepository {
   ProfileRepository({required this._database, required this._remote});
@@ -113,6 +117,45 @@ class ProfileRepository {
           finishedAt: _toDate(row['finished_at']),
         ),
     ];
+  }
+
+  /// The answers of one match, in question order, for the review screen.
+  Future<List<MatchAnswerRecord>> getReview(String participantId) async {
+    final List<Map<String, Object?>> rows = await _database.answers.findReview(
+      participantId,
+    );
+    return <MatchAnswerRecord>[
+      for (final Map<String, Object?> row in rows) _toRecord(row),
+    ];
+  }
+
+  MatchAnswerRecord _toRecord(Map<String, Object?> row) {
+    final String correct = row['correct_answer']! as String;
+    final List<String> incorrect = List<String>.from(
+      jsonDecode(row['incorrect_answers']! as String) as List<dynamic>,
+    );
+    final Question question = Question.fromMap(<String, dynamic>{
+      'id': row['question_id'],
+      'category': (row['category'] as String?) ?? 'Custom pack',
+      'type': row['type'],
+      'difficulty': row['difficulty'],
+      'question': row['question'],
+      'correct_answer': correct,
+      'incorrect_answers': row['incorrect_answers'],
+      'options': jsonEncode(<String>[...incorrect, correct]),
+    });
+
+    return MatchAnswerRecord(
+      questionId: row['question_id']! as String,
+      question: question,
+      questionNumber: (row['question_number']! as num).toInt(),
+      chosenAnswer: row['chosen_answer'] as String?,
+      isCorrect: (row['is_correct']! as num).toInt() == 1,
+      timeTakenSeconds: ((row['time_taken_ms']! as num) / 1000).round(),
+      // The database does not store points or lifelines per question
+      pointsEarned: 0,
+      wasSkipped: false,
+    );
   }
 
   DateTime _toDate(Object? milliseconds) {

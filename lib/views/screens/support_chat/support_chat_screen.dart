@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart' as core;
 import 'package:flutter_chat_ui/flutter_chat_ui.dart' as ui;
 import 'package:provider/provider.dart';
@@ -38,8 +39,12 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   late final ChatViewModel _viewModel;
   final core.InMemoryChatController _chatController =
       core.InMemoryChatController();
+  final ScrollController _scrollController = ScrollController();
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
+
+  /// Keep the newest text in view. Off while the user reads older messages.
+  bool _followReply = true;
 
   @override
   void initState() {
@@ -60,6 +65,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
     _viewModel.removeListener(_syncMessages);
     _viewModel.dispose();
     _chatController.dispose();
+    _scrollController.dispose();
     _textController.dispose();
     _focusNode.dispose();
     super.dispose();
@@ -68,17 +74,51 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   // The view-model owns the messages, the chat list only mirrors them
   void _syncMessages() {
     final List<ChatMessage> messages = _viewModel.messages;
-    for (int i = _chatController.messages.length; i < messages.length; i++) {
-      final ChatMessage message = messages[i];
-      _chatController.insertMessage(
-        core.Message.text(
-          id: message.id,
-          authorId: message.isUser ? _userId : _qiriId,
-          createdAt: message.createdAt,
-          text: message.text,
-        ),
-      );
+    final int shown = _chatController.messages.length;
+
+    // Only the last message can still be growing
+    if (shown > 0) {
+      final core.Message old = _chatController.messages[shown - 1];
+      final core.Message updated = _toChatUi(messages[shown - 1]);
+      if (old != updated) {
+        _chatController.updateMessage(old, updated);
+        _scrollToReply();
+      }
     }
+
+    for (final ChatMessage message in messages.skip(shown)) {
+      if (message.isUser) {
+        _followReply = true;
+      }
+      _chatController.insertMessage(_toChatUi(message));
+    }
+  }
+
+  core.Message _toChatUi(ChatMessage message) {
+    return core.Message.text(
+      id: message.id,
+      authorId: message.isUser ? _userId : _qiriId,
+      createdAt: message.createdAt,
+      text: message.text,
+    );
+  }
+
+  // The chat list scrolls for new messages, but not when one gets longer
+  void _scrollToReply() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _followReply && _scrollController.hasClients) {
+        _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+      }
+    });
+  }
+
+  bool _onUserScroll(UserScrollNotification notification) {
+    if (notification.direction == ScrollDirection.forward) {
+      _followReply = false;
+    } else if (notification.metrics.extentAfter < 1) {
+      _followReply = true;
+    }
+    return false;
   }
 
   @override
@@ -119,7 +159,10 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                   Expanded(
                     child: Stack(
                       children: [
-                        _buildChat(context, qiri),
+                        NotificationListener<UserScrollNotification>(
+                          onNotification: _onUserScroll,
+                          child: _buildChat(context, qiri),
+                        ),
                         if (_viewModel.isSleeping)
                           Center(
                             child: SleepingPanel(
@@ -156,7 +199,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         QiriAvatar(pose: _viewModel.pose, size: _qiriSize),
-        if (_viewModel.status == ChatStatus.typing)
+        if (_viewModel.isWaiting)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.lg),
             child: DecoratedBox(
@@ -186,6 +229,11 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
       },
       onMessageSend: _viewModel.send,
       builders: core.Builders(
+        chatAnimatedListBuilder: (_, core.ChatItem itemBuilder) =>
+            ui.ChatAnimatedList(
+              itemBuilder: itemBuilder,
+              scrollController: _scrollController,
+            ),
         // Our composer sits below the chat; keep room above it for Qiri
         composerBuilder: (_) =>
             const _ReserveSpace(height: _qiriSize - ChatComposer.riderOverlap),

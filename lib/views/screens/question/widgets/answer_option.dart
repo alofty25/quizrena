@@ -34,6 +34,7 @@ class AnswerOption extends StatelessWidget {
     required this.text,
     required this.state,
     required this.onTap,
+    this.textDirection,
   });
 
   /// Letter shown in the badge, e.g. `A`.
@@ -41,6 +42,9 @@ class AnswerOption extends StatelessWidget {
 
   /// Answer text.
   final String text;
+
+  /// Direction of [text] only, the badge stays on the left.
+  final TextDirection? textDirection;
 
   final AnswerState state;
 
@@ -103,6 +107,7 @@ class AnswerOption extends StatelessWidget {
                   Expanded(
                     child: Text(
                       text,
+                      textDirection: textDirection,
                       style: textTheme.bodyLarge?.copyWith(
                         color: colors.foreground,
                         decoration: enabled ? null : TextDecoration.lineThrough,

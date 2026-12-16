@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -39,19 +40,47 @@ ResponseBody jsonBody(Object body, {int status = 200}) {
   );
 }
 
+/// One server-sent event with the next [piece] of a reply.
+Uint8List sseEvent(String piece) {
+  final String json = jsonEncode({
+    'choices': [
+      {
+        'delta': {'content': piece},
+      },
+    ],
+  });
+  return utf8.encode('data: $json\n\n');
+}
+
+final Uint8List sseDone = utf8.encode('data: [DONE]\n\n');
+
+ResponseBody sseBody(Stream<Uint8List> events) {
+  return ResponseBody(
+    events,
+    200,
+    headers: {
+      Headers.contentTypeHeader: ['text/event-stream'],
+    },
+  );
+}
+
+/// A healthy server whose reply is whatever the test adds to [events].
+FakeHandler streams(StreamController<Uint8List> events) {
+  return (RequestOptions options) async {
+    if (options.path == '/health') {
+      return jsonBody({'status': 'ok'});
+    }
+    return sseBody(events.stream);
+  };
+}
+
 /// A healthy server whose model always replies with [reply].
 FakeHandler replies(String reply) {
   return (RequestOptions options) async {
     if (options.path == '/health') {
       return jsonBody({'status': 'ok'});
     }
-    return jsonBody({
-      'choices': [
-        {
-          'message': {'role': 'assistant', 'content': reply},
-        },
-      ],
-    });
+    return sseBody(Stream.fromIterable([sseEvent(reply), sseDone]));
   };
 }
 

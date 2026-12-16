@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
@@ -5,10 +7,13 @@ import 'package:quizrena/core/services/voice_command_parser.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/match_answer_record.dart';
 import 'package:quizrena/data/models/question_model.dart';
+import 'package:quizrena/data/repositories/match_repository.dart';
 import 'package:quizrena/routes/app_router.dart';
 import 'package:quizrena/routes/app_routes.dart';
 import 'package:quizrena/routes/route_guards.dart';
+import 'package:quizrena/viewmodels/auth_session_viewmodel.dart';
 import 'package:quizrena/viewmodels/game_viewmodel.dart';
+import 'package:quizrena/viewmodels/sync_view_model.dart';
 import 'package:quizrena/views/screens/leaderboard_profile/leaderboard_profile_screen.dart';
 import 'package:quizrena/views/screens/question/question_screen.dart';
 import 'package:quizrena/views/screens/results/widgets/fireworks_overlay.dart';
@@ -16,6 +21,8 @@ import 'package:quizrena/views/screens/results/widgets/player_ranking_list.dart'
 import 'package:quizrena/views/screens/results/widgets/results_actions.dart';
 import 'package:quizrena/views/screens/results/widgets/review_list_item.dart';
 import 'package:quizrena/views/screens/results/widgets/score_summary_card.dart';
+import 'package:quizrena/views/widgets/prepare_round.dart';
+import 'package:quizrena/views/widgets/sync_status_banner.dart';
 import 'package:quizrena/views/widgets/voice_command_button.dart';
 import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
 
@@ -29,6 +36,9 @@ class ResultsScreen extends StatefulWidget {
     required this.totalTimeSeconds,
     this.players,
     this.playerName = 'Player 1',
+    this.usedFiftyFifty = false,
+    this.usedSkip = false,
+    this.difficulty,
     this.onPlayAgain,
   });
 
@@ -39,6 +49,9 @@ class ResultsScreen extends StatefulWidget {
   // Only set in pass-and-play
   final List<PlayerScore>? players;
   final String playerName;
+  final bool usedFiftyFifty;
+  final bool usedSkip;
+  final String? difficulty;
   final VoidCallback? onPlayAgain;
 
   @override
@@ -47,6 +60,71 @@ class ResultsScreen extends StatefulWidget {
 
 class _ResultsScreenState extends State<ResultsScreen> {
   bool _showFireworks = false;
+  bool _persistedSoloMatch = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_persistSoloMatchIfApplicable());
+    });
+  }
+
+  Future<void> _persistSoloMatchIfApplicable() async {
+    if (_persistedSoloMatch || !mounted) return;
+    if (widget.players != null) return;
+    if (widget.records.length < 5 || widget.records.length > 50) return;
+
+    MatchRepository? matchRepository;
+    AuthSessionViewModel? authSession;
+    try {
+      matchRepository = Provider.of<MatchRepository?>(context, listen: false);
+    } on ProviderNotFoundException {
+      return;
+    }
+    if (matchRepository == null) return;
+
+    // Pass-and-play rounds reach this screen without [players] too, so check
+    // the game itself: only one-player rounds are saved as solo matches
+    final GameViewModel? game = Provider.of<GameViewModel?>(
+      context,
+      listen: false,
+    );
+    if (game != null && game.playerNames.length > 1) return;
+
+    try {
+      authSession = Provider.of<AuthSessionViewModel?>(context, listen: false);
+    } on ProviderNotFoundException {
+      authSession = null;
+    }
+
+    final SyncViewModel? sync = Provider.of<SyncViewModel?>(
+      context,
+      listen: false,
+    );
+
+    _persistedSoloMatch = true;
+    final String playerId = authSession?.userId ?? 'guest-local';
+    final String displayName = authSession?.displayName ?? widget.playerName;
+    final bool isGuest = authSession?.isGuest ?? true;
+
+    try {
+      await matchRepository.saveSoloMatch(
+        playerId: playerId,
+        displayName: displayName,
+        isGuest: isGuest,
+        records: widget.records,
+        score: widget.score,
+        bestStreak: _bestStreak,
+        usedFiftyFifty: widget.usedFiftyFifty,
+        usedSkip: widget.usedSkip,
+        difficulty: widget.difficulty,
+      );
+      unawaited(sync?.sync());
+    } on Object catch (error) {
+      debugPrint('Failed to persist solo match result: $error');
+    }
+  }
 
   int get _correctCount => widget.records.where((r) => r.isCorrect).length;
 
@@ -143,7 +221,11 @@ class _ResultsScreenState extends State<ResultsScreen> {
             slivers: [
               SliverPadding(
                 padding: AppSpacing.pagePadding,
-                sliver: SliverToBoxAdapter(child: _buildSummary()),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    children: [const SyncStatusBanner(), _buildSummary()],
+                  ),
+                ),
               ),
               if (widget.players != null)
                 SliverPadding(
@@ -188,6 +270,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
               padding: AppSpacing.horizontal(AppSpacing.sm),
               child: Column(
                 children: [
+                  const SyncStatusBanner(),
                   _buildSummary(),
                   if (widget.players != null) ...[
                     const SizedBox(height: AppSpacing.lg),
@@ -250,7 +333,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
     );
   }
 
-  void _playAgain(BuildContext context) {
+  Future<void> _playAgain(BuildContext context) async {
     if (widget.onPlayAgain != null) {
       widget.onPlayAgain!();
       return;
@@ -260,11 +343,14 @@ class _ResultsScreenState extends State<ResultsScreen> {
       context,
       listen: false,
     );
-    final List<Question> questions =
+    List<Question> questions =
         gameViewModel != null && gameViewModel.questions.isNotEmpty
         ? List<Question>.from(gameViewModel.questions)
         : widget.records.map((MatchAnswerRecord r) => r.question).toList();
     if (questions.isEmpty) return;
+
+    questions = await prepareRound(context, questions);
+    if (!context.mounted) return;
 
     if (gameViewModel != null) {
       final int secondsPerQuestion = gameViewModel.secondsPerQuestion;

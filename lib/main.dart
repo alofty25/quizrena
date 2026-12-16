@@ -1,17 +1,25 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:quizrena/data/datasources/firebase/profile_remote_data_source.dart';
+import 'package:quizrena/data/repositories/profile_repository.dart';
 
 import 'core/config/chatbot_config.dart';
 import 'core/game/adaptive_difficulty.dart';
 import 'core/game/difficulty_model.dart';
 import 'core/services/auth_session.dart';
+import 'core/services/connectivity_service.dart';
 import 'core/services/flutter_tts_service.dart';
 import 'core/services/microphone_permission_service.dart';
+import 'core/services/ml_kit_translator_service.dart';
 import 'core/services/speech_recognition_service.dart';
 import 'core/services/speech_to_text_service.dart';
 import 'core/services/tts_service.dart';
 import 'core/theme/app_theme.dart';
+import 'data/datasources/firebase/score_remote_data_source.dart';
 import 'data/datasources/local/app_database.dart';
 import 'data/datasources/local/database_key.dart';
 import 'data/datasources/local/database_lifecycle.dart';
@@ -21,13 +29,18 @@ import 'data/datasources/remote/trivia_api.dart';
 import 'data/repositories/chat_repository.dart';
 import 'data/repositories/difficulty_repository.dart';
 import 'data/repositories/home_repository.dart';
+import 'data/repositories/match_repository.dart';
+import 'data/repositories/score_sync_repository.dart';
+import 'data/repositories/translation_repository.dart';
 import 'data/repositories/trivia_repository.dart';
 import 'firebase_options.dart';
 import 'routes/app_router.dart';
 import 'routes/app_routes.dart';
 import 'viewmodels/auth_session_viewmodel.dart';
 import 'viewmodels/game_viewmodel.dart';
+import 'viewmodels/question_language_viewmodel.dart';
 import 'viewmodels/settings_viewmodel.dart';
+import 'viewmodels/sync_view_model.dart';
 import 'viewmodels/theme_viewmodel.dart';
 
 Future<void> main() async {
@@ -41,6 +54,12 @@ Future<void> main() async {
 
   final SettingsViewModel settingsViewModel = SettingsViewModel();
   await settingsViewModel.loadSettings();
+
+  final QuestionLanguageViewModel questionLanguageViewModel =
+      QuestionLanguageViewModel(
+        repository: TranslationRepository(translator: MlKitTranslatorService()),
+      );
+  await questionLanguageViewModel.loadLanguage();
 
   // Created on first launch, upgraded when the schema version goes up,
   // encrypted with a key kept in the Android Keystore
@@ -57,13 +76,27 @@ Future<void> main() async {
     listenToFirebase: true,
   );
 
+  // Uploads queued scores. Started after DatabaseLifecycle, so on resume the
+  // database is reopened first.
+  final SyncViewModel syncViewModel = SyncViewModel(
+    repository: ScoreSyncRepository(
+      database: database,
+      remote: FirestoreScoreDataSource(FirebaseFirestore.instance),
+    ),
+    connectivity: ConnectivityPlusService(),
+    session: authSession,
+  );
+  unawaited(syncViewModel.start());
+
   runApp(
     QuizrenaApp(
       themeViewModel: themeViewModel,
       settingsViewModel: settingsViewModel,
+      questionLanguageViewModel: questionLanguageViewModel,
       database: database,
       difficultyModel: difficultyModel,
       authSession: authSession,
+      syncViewModel: syncViewModel,
     ),
   );
 }
@@ -75,9 +108,13 @@ class QuizrenaApp extends StatefulWidget {
     super.key,
     required this.themeViewModel,
     this.settingsViewModel,
+    this.questionLanguageViewModel,
     this.database,
     this.difficultyModel,
+    this.triviaRepository,
+    this.matchRepository,
     this.authSession,
+    this.syncViewModel,
     this.gameViewModel,
     this.ttsService,
     this.speechService,
@@ -87,9 +124,13 @@ class QuizrenaApp extends StatefulWidget {
 
   final ThemeViewModel themeViewModel;
   final SettingsViewModel? settingsViewModel;
+  final QuestionLanguageViewModel? questionLanguageViewModel;
   final AppDatabase? database;
   final DifficultyModel? difficultyModel;
+  final TriviaRepository? triviaRepository;
+  final MatchRepository? matchRepository;
   final AuthSessionViewModel? authSession;
+  final SyncViewModel? syncViewModel;
   final GameViewModel? gameViewModel;
   final TtsService? ttsService;
   final SpeechRecognitionService? speechService;
@@ -143,16 +184,25 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
     final AppDatabase? database = widget.database;
     final DifficultyModel? difficultyModel = widget.difficultyModel;
     final SettingsViewModel? settingsViewModel = widget.settingsViewModel;
+    final QuestionLanguageViewModel? questionLanguageViewModel =
+        widget.questionLanguageViewModel;
+    final SyncViewModel? syncViewModel = widget.syncViewModel;
 
     return MultiProvider(
       providers: [
         if (database != null) ...[
           Provider<AppDatabase>.value(value: database),
           Provider<TriviaRepository?>(
-            create: (_) => TriviaRepository(
-              database: database,
-              api: TriviaApi(tokenStore: TriviaSessionTokenStore()),
-            ),
+            create: (_) =>
+                widget.triviaRepository ??
+                TriviaRepository(
+                  database: database,
+                  api: TriviaApi(tokenStore: TriviaSessionTokenStore()),
+                ),
+          ),
+          Provider<MatchRepository?>(
+            create: (_) =>
+                widget.matchRepository ?? MatchRepository(database: database),
           ),
           Provider<HomeRepository?>(
             create: (_) => HomeRepository(database: database),
@@ -164,6 +214,17 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
                 rule: AdaptiveDifficulty(difficultyModel),
               ),
             ),
+          Provider<ProfileRepository>(
+            create: (_) => ProfileRepository(
+              database: database,
+              remote: FirestoreDataSource(FirebaseFirestore.instance),
+            ),
+          ),
+        ] else ...[
+          if (widget.triviaRepository != null)
+            Provider<TriviaRepository?>.value(value: widget.triviaRepository),
+          if (widget.matchRepository != null)
+            Provider<MatchRepository?>.value(value: widget.matchRepository),
         ],
         // Qiri's chat is for logged-in players only
         Provider<AuthSession?>(create: (_) => _SessionAuth(_authSession)),
@@ -202,7 +263,13 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
           ChangeNotifierProvider<SettingsViewModel>.value(
             value: settingsViewModel,
           ),
+        if (questionLanguageViewModel != null)
+          ChangeNotifierProvider<QuestionLanguageViewModel>.value(
+            value: questionLanguageViewModel,
+          ),
         ChangeNotifierProvider<AuthSessionViewModel>.value(value: _authSession),
+        if (syncViewModel != null)
+          ChangeNotifierProvider<SyncViewModel>.value(value: syncViewModel),
         ChangeNotifierProvider<GameViewModel>.value(value: _gameViewModel),
       ],
       child: Consumer<ThemeViewModel>(

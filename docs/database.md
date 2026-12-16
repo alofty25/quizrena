@@ -139,7 +139,7 @@ erDiagram
 | matches | One game: mode, settings, state and timing | `mode` says who plays; `pack_id` set means the questions come from a pack. |
 | match_participants | One seat in a match (solo = 1, pass-and-play = 2 to 4) | Holds the score, answer streak and lifelines used. `correct_count` is a deliberate denormalisation of match_answers for fast accuracy charts. |
 | match_answers | One answer per question per participant | Points to exactly one question source (cached or pack). Keeps question order, which challenges replay. |
-| pending_scores | Queue of scores to upload to the leaderboards | One row per participant score. |
+| pending_scores | Queue of scores to upload to the leaderboards or to a challenge | One row per participant score. |
 | pending_changes | Queue of every other upload (shared packs, sent challenges) | One row per entity, so repeated offline edits produce one upload. |
 
 ## Constraints and validation
@@ -167,7 +167,7 @@ Each index serves a specific screen or background job.
 | `idx_matches_history (status, finished_at)` | Finished matches, newest first | Leaderboards & Profile (match history) |
 | `idx_matches_daily (daily_date)` | Was today's daily challenge played? Daily streak | Home, streak reminder notification |
 | `idx_matches_pack (pack_id)` | Has this pack been played? | Pack delete (blocks hard delete) |
-| `idx_matches_challenge_finished (challenge_id) WHERE status = 'finished'` unique | Only one completed attempt per challenge | Challenge game |
+| `idx_matches_challenge (challenge_id, status)` | Has this player already finished this challenge? | Saving a challenge match |
 | `idx_participants_seat (match_id, seat)` unique | Players of a match in turn order | Pass-and-play turns, Results |
 | `idx_participants_name (match_id, display_name)` unique | Unique names within a match | Game Setup validation |
 | `idx_participants_player (player_id)` | A player's matches and accuracy by mode | Leaderboards & Profile (history, accuracy charts) |
@@ -189,23 +189,40 @@ Offline play must not repeat cached questions until all cached questions of a ca
 | Conflict (spec) | Strategy |
 | --- | --- |
 | A score upload retried after a lost connection must not count twice | The score's Firestore document id is the `participant_id`, which is the primary key of pending_scores. A retry writes the same document again (an idempotent write) instead of adding a new one, and a score cannot be queued twice locally. |
-| A player attempts the same challenge more than once: only the first completed attempt counts | Locally, a partial unique index allows only one finished match per `challenge_id`. In Firestore, the result is stored at `challenges/{id}/results/{uid}`, and security rules allow creating that document but never overwriting it. |
+| A player attempts the same challenge more than once: only the first completed attempt counts | Locally, the transaction that saves the match first looks for a finished attempt by the same player and, if there is one, saves nothing. In Firestore, the result is stored at `challenges/{id}/results/{uid}`, and the upload creates that document only if it does not exist. Security rules should allow creating it but never updating it. |
 | Keep each player's best weekly score | Each score carries a `week_key` (ISO week computed in UTC on every device). The upload updates `weekly_scores/{week_key}_{uid}` in a Firestore transaction only when the new score is higher. |
 | A shared pack edited on two devices | `last_updated` decides: the newer version wins. |
+
+### Why these strategies
+
+- **The phone makes the id.** The app cannot know whether an upload without an answer arrived. With a fixed document id it does not need to know: sending again finds the same document. Ids made by the server would need a search for duplicates.
+- **First attempt wins, instead of last write wins.** A player who could replay a challenge would already know the questions, so a later attempt must not replace the first.
+- **Keep the higher score in a transaction.** Reading the best score and then writing it in two steps could lose a score when two phones upload together. Firestore runs a transaction again if the data changed in between.
+- **No server code.** The project must stay on the free Spark plan without Cloud Functions, so the rules run in the app's transactions and should be protected by security rules.
+
+### Limits
+
+- If a player finishes the same challenge offline on two phones, the attempt that is uploaded first counts. The finish times are not compared, because a phone's clock can be changed.
+- Challenge results are not added to the global and weekly leaderboards.
+
+Version 2 of the database replaced the unique index `idx_matches_challenge_finished`. It allowed one finished attempt per phone, so a second account on the same phone could not finish a challenge.
 
 ## Offline queue and sync
 
 Changes made offline are written to SQLite and added to the app's own queue. A sync worker uploads them when the connection returns. Firestore's built-in offline cache is not relied on.
 
-- **pending_scores** holds leaderboard scores. **pending_changes** holds everything else: shared packs (`entity_type = 'pack'`) and challenges sent while offline (`entity_type = 'challenge'`, `entity_id` = the match id).
+- **pending_scores** holds leaderboard scores and challenge results. A match with a `challenge_id` is uploaded to its challenge, every other one to the leaderboards. **pending_changes** holds everything else: shared packs (`entity_type = 'pack'`) and challenges sent while offline (`entity_type = 'challenge'`, `entity_id` = the match id).
 - **Status flow:** `pending` → `submitted`, or `pending` → `failed` → (retry) → `submitted`. Each attempt increments `attempts` and records `last_attempt_at` and `last_error`, so retries can be spaced out.
+- **Retries:** the wait after a failed attempt is 30 seconds and doubles up to 15 minutes, with no attempt limit. A returning connection or a tap on the status banner retries at once. A connection error stops the run; any other error only skips that score.
+- **When it runs:** app start, resume, login, reconnect and after a finished match. The database is closed in the background, so nothing is uploaded there.
+- **Firestore documents:** `scores/{participant_id}` and `weekly_scores/{week_key}_{uid}`, written together in one transaction. A score that already exists is left as it is.
 - **Merging (pending_changes, one row per entity):**
   - create, then update → stays create (the latest version is uploaded)
   - update, then update → stays update
   - any operation, then delete → becomes delete
   - create, then delete before the first upload → the queue row is removed, since Firestore never knew about the pack
   - every merge resets the status to `pending`
-- **What is queued:** only data of registered local players. Shared packs are queued only when `is_shared = 1`. Pass-and-play friends (`player_id IS NULL`) are never uploaded.
+- **What is uploaded:** only data of the signed-in registered player. Guest scores and scores of other accounts on the phone stay in pending_scores and are not counted as waiting. Shared packs are queued only when `is_shared = 1`. Pass-and-play friends (`player_id IS NULL`) are never uploaded.
 
 ## Guest accounts
 

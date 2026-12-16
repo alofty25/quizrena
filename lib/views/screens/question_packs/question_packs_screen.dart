@@ -16,8 +16,10 @@ import 'package:quizrena/views/screens/question_packs/pack_draft.dart';
 import 'package:quizrena/views/screens/question_packs/sample_packs.dart';
 import 'package:quizrena/views/screens/question_packs/widgets/pack_editor.dart';
 import 'package:quizrena/views/screens/question_packs/widgets/pack_list.dart';
+import 'package:quizrena/views/widgets/prepare_round.dart';
 import 'package:quizrena/views/widgets/voice_command_button.dart';
 import 'package:quizrena/views/widgets/voice_commands_help_sheet.dart';
+import 'package:quizrena/core/validators/question_validator.dart';
 
 class QuestionPacksScreen extends StatefulWidget {
   const QuestionPacksScreen({super.key});
@@ -56,8 +58,11 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
   }
 
   void _save() {
-    if (_draft.name.text.trim().isEmpty) {
-      _toast('Give your pack a name first');
+    final String? nameError = QuestionValidator.validatePackName(
+      _draft.name.text,
+    );
+    if (nameError != null) {
+      _toast(nameError);
       return;
     }
     final saved = _draft.toPack(
@@ -75,15 +80,19 @@ class _QuestionPacksScreenState extends State<QuestionPacksScreen> {
     _toast('Pack saved');
   }
 
-  void _play() {
-    if (_draft.questions.isEmpty) {
-      _toast('Add at least one question to play');
+  Future<void> _play() async {
+    final String? playError = QuestionValidator.validatePlayable(
+      _draft.questions,
+    );
+    if (playError != null) {
+      _toast(playError);
       return;
     }
-    final List<Question> questions = questionsFromPack(
-      _draft.questions,
-      packName: _draft.name.text.trim(),
+    final List<Question> questions = await prepareRound(
+      context,
+      questionsFromPack(_draft.questions, packName: _draft.name.text.trim()),
     );
+    if (!mounted) return;
     final GameViewModel? gameViewModel = Provider.of<GameViewModel?>(
       context,
       listen: false,

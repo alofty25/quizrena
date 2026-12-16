@@ -25,6 +25,36 @@ class PendingScoreDao {
     );
   }
 
+  // Guests and other accounts on this phone are left out
+  static const String _waitingForPlayer =
+      'FROM pending_scores s '
+      'JOIN match_participants p ON p.id = s.participant_id '
+      'JOIN matches m ON m.id = p.match_id '
+      'JOIN players pl ON pl.id = p.player_id '
+      "WHERE s.status IN ('pending', 'failed') "
+      'AND p.player_id = ? AND pl.is_guest = 0';
+
+  /// A registered player's scores not uploaded yet, oldest first, with the
+  /// match details the upload needs.
+  Future<List<Map<String, Object?>>> findWaitingFor(String playerId) {
+    return db.rawQuery(
+      'SELECT s.participant_id, s.week_key, s.attempts, s.last_attempt_at, '
+      'p.score, p.correct_count, m.question_count, m.category_id, '
+      'm.difficulty, m.finished_at, m.challenge_id '
+      '$_waitingForPlayer '
+      'ORDER BY s.created_at, s.rowid',
+      <Object?>[playerId],
+    );
+  }
+
+  Future<int> countWaitingFor(String playerId) async {
+    final List<Map<String, Object?>> rows = await db.rawQuery(
+      'SELECT COUNT(*) AS total $_waitingForPlayer',
+      <Object?>[playerId],
+    );
+    return rows.first['total']! as int;
+  }
+
   Future<int> countWaiting() async {
     final List<Map<String, Object?>> rows = await db.rawQuery(
       'SELECT COUNT(*) AS total FROM pending_scores '

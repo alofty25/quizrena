@@ -12,7 +12,10 @@ class ProfileRepository {
   final AppDatabase _database;
   final FirestoreDataSource _remote;
 
-  Future<void> createProfile({required uid, required nickname}) async {
+  Future<void> createProfile({
+    required String uid, 
+    required String nickname
+  }) async {
     final cleanNickName = (nickname.trim()).toLowerCase();
 
     final nicknameRef = _remote.nicknames.doc(cleanNickName);
@@ -26,7 +29,7 @@ class ProfileRepository {
         throw NicknameTakenException();
       }
 
-      // write in bot docs in one transaction to handle concurrency 
+      // write in bot docs in one transaction to handle concurrency
       transaction.set(nicknameRef, <String, Object?>{
         'uid': uid,
         'nickname': cleanNickName,
@@ -34,7 +37,7 @@ class ProfileRepository {
 
       transaction.set(profileRef, <String, Object?>{
         'uid': uid,
-        'nickname' : cleanNickName,
+        'nickname': cleanNickName,
         'createdAt': FieldValue.serverTimestamp(),
         'statsSummary': <String, int>{
           'gamesPlayed': 0,
@@ -42,6 +45,33 @@ class ProfileRepository {
           'bestScore': 0,
         },
       });
+    });
+
+    await _cachePlayerLocally(uid: uid, nickname: cleanNickName);
+  }
+
+  Future<void> _cachePlayerLocally({
+    required String uid,
+    required String nickname,
+  }) async {
+    final existingPlayer = await _database.players.findById(uid);
+
+    if (existingPlayer == null) {
+      await _database.players.insert(<String, Object?>{
+        'id': uid,
+        'nickname': nickname,
+        'is_guest': 0,
+        'is_remote': 0,
+        'joined_at': DateTime.now().millisecondsSinceEpoch,
+      });
+
+      return;
+    }
+
+    await _database.players.update(uid, <String, Object?>{
+      'nickname': nickname,
+      'is_guest': 0,
+      'is_remote': 0,
     });
   }
 }

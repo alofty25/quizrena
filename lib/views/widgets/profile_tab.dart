@@ -8,6 +8,7 @@ import 'package:quizrena/viewmodels/auth_session_viewmodel.dart';
 import 'package:quizrena/viewmodels/profile_view_model.dart';
 import 'package:quizrena/views/screens/settings/settings_screen.dart';
 import 'package:quizrena/views/widgets/accuracy_bar.dart';
+import 'package:quizrena/views/screens/leaderboard_profile/match_review_screen.dart';
 
 class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key, this.nickname});
@@ -283,6 +284,15 @@ class _ProfileTabState extends State<ProfileTab> {
                       '${match.score} pts',
                       style: textTheme.titleMedium,
                     ),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (BuildContext context) =>
+                              MatchReviewScreen(match: match),
+                        ),
+                      );
+                    },
                   ),
               ],
             ),

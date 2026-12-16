@@ -106,4 +106,27 @@ void main() {
     expect(find.text('70 pts'), findsOneWidget);
     expect(find.textContaining('7/10 correct'), findsOneWidget);
   });
+  testWidgets('tapping a match opens its review', (tester) async {
+    final FakeProfileRepository repository = FakeProfileRepository(
+      history: <MatchSummary>[
+        MatchSummary(
+          matchId: 'm1',
+          participantId: 'p1',
+          mode: 'solo',
+          category: 'Science',
+          score: 70,
+          correctCount: 7,
+          questionCount: 10,
+          finishedAt: DateTime(2026, 12, 10, 9),
+        ),
+      ],
+    );
+    await pumpTab(tester, repository: repository);
+
+    await tester.tap(find.text('Solo · Science'));
+    await tester.pumpAndSettle();
+
+    // The fake has no saved answers, so the review shows its empty message
+    expect(find.text('No answers were saved for this match.'), findsOneWidget);
+  });
 }

@@ -1,11 +1,72 @@
-import '../datasources/local/app_database.dart';
-import '../models/profile_stats.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:quizrena/data/datasources/firebase/profile_remote_data_source.dart';
+import 'package:quizrena/data/datasources/local/app_database.dart';
+import 'package:quizrena/data/models/profile_stats.dart';
 
-/// What the Profile tab shows, read from the matches saved on the device.
 class ProfileRepository {
-  ProfileRepository({required this._database});
+  ProfileRepository({required this._database, required this._remote});
 
   final AppDatabase _database;
+  final FirestoreDataSource _remote;
+
+  Future<void> createProfile({
+    required String uid,
+    required String nickname,
+  }) async {
+    final cleanNickname = nickname.trim().toLowerCase();
+    final nicknameRef = _remote.nicknames.doc(cleanNickname);
+    final profileRef = _remote.profiles.doc(uid);
+
+    await _remote.firestore.runTransaction<void>((transaction) async {
+      final reservation = await transaction.get(nicknameRef);
+
+      if (reservation.exists) {
+        throw const NicknameTakenException();
+      }
+
+      transaction.set(nicknameRef, <String, Object?>{
+        'uid': uid,
+        'nickname': cleanNickname,
+      });
+
+      transaction.set(profileRef, <String, Object?>{
+        'uid': uid,
+        'nickname': cleanNickname,
+        'createdAt': FieldValue.serverTimestamp(),
+        'statsSummary': <String, int>{
+          'gamesPlayed': 0,
+          'wins': 0,
+          'bestScore': 0,
+        },
+      });
+    });
+
+    await _cachePlayerLocally(uid: uid, nickname: cleanNickname);
+  }
+
+  Future<void> _cachePlayerLocally({
+    required String uid,
+    required String nickname,
+  }) async {
+    final existingPlayer = await _database.players.findById(uid);
+
+    if (existingPlayer == null) {
+      await _database.players.insert(<String, Object?>{
+        'id': uid,
+        'nickname': nickname,
+        'is_guest': 0,
+        'is_remote': 0,
+        'joined_at': DateTime.now().millisecondsSinceEpoch,
+      });
+      return;
+    }
+
+    await _database.players.update(uid, <String, Object?>{
+      'nickname': nickname,
+      'is_guest': 0,
+      'is_remote': 0,
+    });
+  }
 
   /// Accuracy per category, the most played category first.
   Future<List<CategoryAccuracy>> getCategoryAccuracy({String? playerId}) async {
@@ -21,8 +82,7 @@ class ProfileRepository {
     ];
   }
 
-  /// Accuracy of the latest matches, oldest first, so a chart reads from
-  /// left to right.
+  /// Accuracy of the latest matches, oldest first, so a chart reads left to right.
   Future<List<AccuracyPoint>> getRecentAccuracy({String? playerId}) async {
     final List<Map<String, Object?>> rows = await _database.participants
         .findRecentAccuracy(playerId: playerId);
@@ -58,4 +118,8 @@ class ProfileRepository {
   DateTime _toDate(Object? milliseconds) {
     return DateTime.fromMillisecondsSinceEpoch((milliseconds! as num).toInt());
   }
+}
+
+class NicknameTakenException implements Exception {
+  const NicknameTakenException();
 }

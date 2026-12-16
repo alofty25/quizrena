@@ -24,4 +24,22 @@ class AuthValidators {
 
     return null;
   }
+
+  static String? validateNickname(String? value) {
+    final nickname = value?.trim() ?? '';
+
+    if (nickname.isEmpty) {
+      return 'Please enter a nickname';
+    }
+
+    if (nickname.length > 15 || nickname.length < 3) {
+      return 'Nickame should be between 3 and 15 characters';
+    }
+
+    if (!RegExp(r'^[A-Za-z0-9_]+$').hasMatch(nickname)) {
+      return 'Use English letters, numbers, and underscores only';
+    }
+
+    return null;
+  }
 }

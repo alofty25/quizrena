@@ -1,1 +1,26 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"quizerna-eddc6","appId":"1:170227000087:android:c09f505a09b2f2cbae4d52","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"quizerna-eddc6","configurations":{"android":"1:170227000087:android:c09f505a09b2f2cbae4d52","ios":"1:170227000087:ios:c0a1c204e7e84e79ae4d52","web":"1:170227000087:web:31771e867cd73131ae4d52"}}}}}}
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "quizerna-eddc6",
+          "appId": "1:170227000087:android:c09f505a09b2f2cbae4d52",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "quizerna-eddc6",
+          "configurations": {
+            "android": "1:170227000087:android:c09f505a09b2f2cbae4d52",
+            "ios": "1:170227000087:ios:c0a1c204e7e84e79ae4d52",
+            "web": "1:170227000087:web:31771e867cd73131ae4d52"
+          }
+        }
+      }
+    }
+  }
+}

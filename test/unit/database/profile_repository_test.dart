@@ -1,4 +1,6 @@
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:quizrena/data/datasources/firebase/profile_remote_data_source.dart';
 import 'package:quizrena/data/datasources/local/app_database.dart';
 import 'package:quizrena/data/models/profile_stats.dart';
 import 'package:quizrena/data/repositories/profile_repository.dart';
@@ -80,7 +82,10 @@ void main() {
       factory: databaseFactoryFfi,
       path: inMemoryDatabasePath,
     );
-    repository = ProfileRepository(database: database);
+    repository = ProfileRepository(
+      database: database,
+      remote: FirestoreDataSource(FakeFirebaseFirestore()),
+    );
     await database.categories.upsertAll(<Map<String, Object?>>[
       <String, Object?>{'id': 9, 'name': 'General', 'last_updated': 1},
       <String, Object?>{'id': 17, 'name': 'Science', 'last_updated': 1},

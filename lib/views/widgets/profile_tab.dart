@@ -1,32 +1,84 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:quizrena/core/layout/breakpoints.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
-import 'package:quizrena/data/sample_data/leaderboard_sample_data.dart';
+import 'package:quizrena/data/models/profile_stats.dart';
+import 'package:quizrena/data/repositories/profile_repository.dart';
+import 'package:quizrena/viewmodels/auth_session_viewmodel.dart';
+import 'package:quizrena/viewmodels/profile_view_model.dart';
 import 'package:quizrena/views/screens/settings/settings_screen.dart';
 import 'package:quizrena/views/widgets/accuracy_bar.dart';
 
-class ProfileTab extends StatelessWidget {
-  const ProfileTab({super.key, this.nickname = 'Player1'});
+class ProfileTab extends StatefulWidget {
+  const ProfileTab({super.key, this.nickname});
 
-  final String nickname;
+  /// Shown instead of the signed-in nickname (used by tests and previews).
+  final String? nickname;
+
+  @override
+  State<ProfileTab> createState() => _ProfileTabState();
+}
+
+class _ProfileTabState extends State<ProfileTab> {
+  late final ProfileViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    // The repository is missing in tests that have no database
+    _viewModel = ProfileViewModel(
+      repository: _readOptional<ProfileRepository>(context),
+    );
+    _viewModel.load();
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
+
+  static T? _readOptional<T>(BuildContext context) {
+    try {
+      return context.read<T>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    // MediaQuery tells us the screen size right now
-    final width = MediaQuery.of(context).size.width;
+    final String nickname =
+        widget.nickname ??
+        _readOptional<AuthSessionViewModel>(context)?.nickname ??
+        'Player';
 
-    if (width >= Breakpoints.tablet) {
-      return _buildWideLayout(context);
-    }
-    return _buildPhoneLayout(context);
+    // ListenableBuilder rebuilds when the view-model calls notifyListeners
+    return ListenableBuilder(
+      listenable: _viewModel,
+      builder: (BuildContext context, Widget? child) {
+        if (_viewModel.isLoading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (_viewModel.hasError) {
+          return _buildError(context);
+        }
+        // MediaQuery tells us the screen size right now
+        final double width = MediaQuery.of(context).size.width;
+        if (width >= Breakpoints.tablet) {
+          return _buildWideLayout(context, nickname);
+        }
+        return _buildPhoneLayout(context, nickname);
+      },
+    );
   }
 
   // Phone: everything in one scrolling column
-  Widget _buildPhoneLayout(BuildContext context) {
+  Widget _buildPhoneLayout(BuildContext context, String nickname) {
     return ListView(
       padding: AppSpacing.pagePadding,
       children: [
-        _buildHeader(context),
+        _buildHeader(context, nickname),
         const SizedBox(height: AppSpacing.md),
         _buildCategoryAccuracy(context),
         const SizedBox(height: AppSpacing.md),
@@ -40,7 +92,7 @@ class ProfileTab extends StatelessWidget {
   }
 
   // Tablet / landscape: profile and charts on the left, history on the right
-  Widget _buildWideLayout(BuildContext context) {
+  Widget _buildWideLayout(BuildContext context, String nickname) {
     return Padding(
       padding: AppSpacing.pagePadding,
       child: Row(
@@ -49,7 +101,7 @@ class ProfileTab extends StatelessWidget {
           Expanded(
             child: ListView(
               children: [
-                _buildHeader(context),
+                _buildHeader(context, nickname),
                 const SizedBox(height: AppSpacing.md),
                 _buildCategoryAccuracy(context),
                 const SizedBox(height: AppSpacing.md),
@@ -72,10 +124,32 @@ class ProfileTab extends StatelessWidget {
     );
   }
 
+  Widget _buildError(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Could not load your profile',
+            style: Theme.of(context).textTheme.bodyLarge,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          FilledButton(
+            onPressed: _viewModel.load,
+            child: const Text('Try again'),
+          ),
+        ],
+      ),
+    );
+  }
+
   // Avatar with initials + nickname
-  Widget _buildHeader(BuildContext context) {
+  Widget _buildHeader(BuildContext context, String nickname) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final String initial = nickname.isEmpty
+        ? '?'
+        : nickname.substring(0, 1).toUpperCase();
 
     return Card(
       child: Padding(
@@ -86,7 +160,7 @@ class ProfileTab extends StatelessWidget {
               radius: 32,
               backgroundColor: colors.primaryContainer,
               child: Text(
-                nickname.substring(0, 1).toUpperCase(),
+                initial,
                 style: textTheme.headlineSmall?.copyWith(
                   color: colors.onPrimaryContainer,
                 ),
@@ -110,21 +184,25 @@ class ProfileTab extends StatelessWidget {
 
   // Chart 1: accuracy per category (bars)
   Widget _buildCategoryAccuracy(BuildContext context) {
+    final List<CategoryAccuracy> items = _viewModel.categories;
+
     return _buildSection(
       context,
       'Accuracy by category',
-      Column(
-        children: [
-          for (final item in categoryAccuracy)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: AccuracyBar(
-                label: item['category']!,
-                percent: int.parse(item['percent']!),
-              ),
+      items.isEmpty
+          ? _buildEmptyText(context, 'Play a game to see your accuracy')
+          : Column(
+              children: [
+                for (final CategoryAccuracy item in items)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: AccuracyBar(
+                      label: item.category,
+                      percent: item.percent,
+                    ),
+                  ),
+              ],
             ),
-        ],
-      ),
     );
   }
 
@@ -132,64 +210,82 @@ class ProfileTab extends StatelessWidget {
   Widget _buildRecentAccuracy(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final List<AccuracyPoint> points = _viewModel.recent;
 
     return _buildSection(
       context,
-      'Accuracy over the last 5 matches',
-      SizedBox(
-        height: 150,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            for (final item in recentAccuracy)
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Text('${item['percent']}%', style: textTheme.labelSmall),
-                    const SizedBox(height: AppSpacing.xs),
-                    Container(
-                      height: double.parse(item['percent']!),
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.sm,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.primary,
-                        borderRadius: BorderRadius.circular(
-                          AppSpacing.radiusSm,
-                        ),
+      'Accuracy over your last matches',
+      points.isEmpty
+          ? _buildEmptyText(context, 'Play a game to see how you improve')
+          : SizedBox(
+              height: 150,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final AccuracyPoint point in points)
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text(
+                            '${point.percent}%',
+                            style: textTheme.labelSmall,
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Container(
+                            height: point.percent.toDouble(),
+                            margin: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.primary,
+                              borderRadius: BorderRadius.circular(
+                                AppSpacing.radiusSm,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            '${point.finishedAt.day}/${point.finishedAt.month}',
+                            style: textTheme.labelSmall,
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(item['match']!, style: textTheme.labelSmall),
-                  ],
-                ),
+                ],
               ),
-          ],
-        ),
-      ),
+            ),
     );
   }
 
-  // Match history list
+  // Match history list, newest first
   Widget _buildHistory(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final List<MatchSummary> matches = _viewModel.history;
 
     return _buildSection(
       context,
       'Match history',
-      Column(
-        children: [
-          for (final match in matchHistory)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.history),
-              title: Text(match['title']!),
-              subtitle: Text(match['date']!),
-              trailing: Text(match['score']!, style: textTheme.titleMedium),
+      matches.isEmpty
+          ? _buildEmptyText(context, 'Play a game to see your match history')
+          : Column(
+              children: [
+                for (final MatchSummary match in matches)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.history),
+                    title: Text(match.title),
+                    subtitle: Text(
+                      '${match.dateLabel} · '
+                      '${match.correctCount}/${match.questionCount} correct',
+                    ),
+                    trailing: Text(
+                      '${match.score} pts',
+                      style: textTheme.titleMedium,
+                    ),
+                  ),
+              ],
             ),
-        ],
-      ),
     );
   }
 
@@ -208,6 +304,16 @@ class ProfileTab extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildEmptyText(BuildContext context, String message) {
+    final ThemeData theme = Theme.of(context);
+    return Text(
+      message,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
       ),
     );
   }

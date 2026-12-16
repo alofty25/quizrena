@@ -23,6 +23,7 @@ import 'data/datasources/firebase/score_remote_data_source.dart';
 import 'data/datasources/local/app_database.dart';
 import 'data/datasources/local/database_key.dart';
 import 'data/datasources/local/database_lifecycle.dart';
+import 'data/datasources/local/trivia_session_token_store.dart';
 import 'data/datasources/remote/chatbot_service.dart';
 import 'data/datasources/remote/trivia_api.dart';
 import 'data/repositories/chat_repository.dart';
@@ -195,7 +196,10 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
           Provider<TriviaRepository?>(
             create: (_) =>
                 widget.triviaRepository ??
-                TriviaRepository(database: database, api: TriviaApi()),
+                TriviaRepository(
+                  database: database,
+                  api: TriviaApi(tokenStore: TriviaSessionTokenStore()),
+                ),
           ),
           Provider<MatchRepository?>(
             create: (_) =>

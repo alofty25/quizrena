@@ -5,9 +5,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:quizrena/core/errors/trivia_exception.dart';
 import 'package:quizrena/data/datasources/local/app_database.dart';
+import 'package:quizrena/data/datasources/local/trivia_session_token_store.dart';
 import 'package:quizrena/data/datasources/remote/trivia_api.dart';
 import 'package:quizrena/data/models/question_model.dart';
 import 'package:quizrena/data/repositories/trivia_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 String b64(String text) => base64.encode(utf8.encode(text));
@@ -34,8 +36,15 @@ const List<Map<String, Object?>> apiCategories = [
 
 /// Fake Open Trivia DB: answers until [online] is set to false.
 class FakeServer {
+  static const String sessionToken = 'test-session-token';
+
   bool online = true;
   int responseCode = 0;
+  int tokenRequests = 0;
+  int resetRequests = 0;
+  final List<int> questionResponseCodes = [];
+  final List<String> issuedTokens = [];
+  final List<String?> resetTokens = [];
   List<Map<String, Object?>> questions = [];
   final List<Uri> requests = [];
 
@@ -50,8 +59,27 @@ class FakeServer {
         200,
       );
     }
+    if (request.url.path == '/api_token.php') {
+      if (request.url.queryParameters['command'] == 'reset') {
+        resetRequests++;
+        resetTokens.add(request.url.queryParameters['token']);
+        return http.Response(jsonEncode({'response_code': 0}), 200);
+      }
+      tokenRequests++;
+      final String token = tokenRequests == 1
+          ? sessionToken
+          : 'replacement-session-token';
+      issuedTokens.add(token);
+      return http.Response(
+        jsonEncode({'response_code': 0, 'token': token}),
+        200,
+      );
+    }
+    final int code = questionResponseCodes.isEmpty
+        ? responseCode
+        : questionResponseCodes.removeAt(0);
     return http.Response(
-      jsonEncode({'response_code': responseCode, 'results': questions}),
+      jsonEncode({'response_code': code, 'results': questions}),
       200,
     );
   });
@@ -65,6 +93,7 @@ void main() {
   setUpAll(sqfliteFfiInit);
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
     database = await AppDatabase.open(
       factory: databaseFactoryFfi,
       path: inMemoryDatabasePath,
@@ -72,7 +101,10 @@ void main() {
     server = FakeServer();
     repository = TriviaRepository(
       database: database,
-      api: TriviaApi(client: server.client),
+      api: TriviaApi(
+        client: server.client,
+        tokenStore: TriviaSessionTokenStore(),
+      ),
       clock: () => DateTime(2026, 12, 11),
     );
   });
@@ -126,7 +158,130 @@ void main() {
       expect(await database.cachedQuestions.countUnused(9), 3);
       expect(server.requests.last.queryParameters['category'], '9');
       expect(server.requests.last.queryParameters['encode'], 'base64');
+      expect(
+        server.requests.last.queryParameters['token'],
+        FakeServer.sessionToken,
+      );
+      expect(server.tokenRequests, 1);
+      expect(
+        server.requests
+            .singleWhere((Uri request) => request.path == '/api_token.php')
+            .queryParameters['command'],
+        'request',
+      );
     });
+
+    test('reuses the saved token in a new API client', () async {
+      await cacheQuestions(1);
+      server.questions = [apiQuestion('next question')];
+      final TriviaApi restartedApi = TriviaApi(
+        client: server.client,
+        tokenStore: TriviaSessionTokenStore(),
+      );
+
+      await restartedApi.fetchQuestions(amount: 1, categoryId: 9);
+
+      final List<Uri> questionRequests = server.requests
+          .where((Uri request) => request.path == '/api.php')
+          .toList();
+      expect(server.tokenRequests, 1);
+      expect(
+        questionRequests.map((Uri request) => request.queryParameters['token']),
+        everyElement(FakeServer.sessionToken),
+      );
+    });
+
+    test(
+      'requests a fresh token and retries once for response code 3',
+      () async {
+        await cacheQuestions(2);
+        server.questions = [apiQuestion('recovered', difficulty: 'hard')];
+        server.questionResponseCodes.addAll([3, 0]);
+
+        final List<Question> questions = await repository.getQuestions(
+          amount: 1,
+          categoryId: 9,
+          difficulty: 'hard',
+        );
+
+        expect(questions, hasLength(1));
+        expect(repository.isOffline, isFalse);
+        expect(server.tokenRequests, 2);
+        final List<Uri> questionRequests = server.requests
+            .where((Uri request) => request.path == '/api.php')
+            .toList();
+        expect(questionRequests, hasLength(3));
+        final List<Uri> retryRequests = questionRequests.skip(1).toList();
+        expect(
+          retryRequests.map((Uri request) => request.queryParameters['token']),
+          orderedEquals([server.issuedTokens.first, server.issuedTokens.last]),
+        );
+        expect(
+          retryRequests.map((Uri request) => request.queryParameters['amount']),
+          everyElement('1'),
+        );
+        expect(
+          retryRequests.map(
+            (Uri request) => request.queryParameters['category'],
+          ),
+          everyElement('9'),
+        );
+        expect(
+          retryRequests.map(
+            (Uri request) => request.queryParameters['difficulty'],
+          ),
+          everyElement('hard'),
+        );
+      },
+    );
+
+    test('resets the token and retries once for response code 4', () async {
+      await cacheQuestions(2);
+      server.questions = [apiQuestion('recovered')];
+      server.questionResponseCodes.addAll([4, 0]);
+
+      final List<Question> questions = await repository.getQuestions(
+        amount: 1,
+        categoryId: 9,
+      );
+
+      expect(questions, hasLength(1));
+      expect(repository.isOffline, isFalse);
+      expect(server.tokenRequests, 1);
+      expect(server.resetRequests, 1);
+      expect(server.resetTokens, [FakeServer.sessionToken]);
+      final List<Uri> questionRequests = server.requests
+          .where((Uri request) => request.path == '/api.php')
+          .toList();
+      expect(questionRequests, hasLength(3));
+      expect(
+        questionRequests
+            .skip(1)
+            .map((Uri request) => request.queryParameters['token']),
+        everyElement(FakeServer.sessionToken),
+      );
+    });
+
+    test(
+      'does not retry again when the retried request still returns code 4',
+      () async {
+        await cacheQuestions(2);
+        server.questionResponseCodes.addAll([4, 4, 0]);
+
+        final List<Question> questions = await repository.getQuestions(
+          amount: 1,
+          categoryId: 9,
+        );
+
+        expect(questions, hasLength(1));
+        expect(repository.isOffline, isTrue);
+        expect(server.resetRequests, 1);
+        expect(
+          server.requests.where((Uri request) => request.path == '/api.php'),
+          hasLength(3),
+        );
+      },
+    );
 
     test('any-category questions are cached under their category id', () async {
       await repository.getCategories();

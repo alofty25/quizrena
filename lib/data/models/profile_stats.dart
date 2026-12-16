@@ -65,4 +65,8 @@ class MatchSummary {
     };
     return category == null ? name : '$name · $category';
   }
+
+  /// For example "10/12/2026".
+  String get dateLabel =>
+      '${finishedAt.day}/${finishedAt.month}/${finishedAt.year}';
 }

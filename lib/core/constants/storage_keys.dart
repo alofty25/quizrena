@@ -18,6 +18,9 @@ class StorageKeys {
   /// Persisted toggle for automatically reading questions and options aloud.
   static const String autoReadQuestions = 'auto_read_questions';
 
+  /// Persisted toggle for reminders and challenge alerts.
+  static const String notificationsEnabled = 'notifications_enabled';
+
   /// Language the questions are shown in (`english` | `arabic`).
   static const String questionLanguage = 'question_language';
 

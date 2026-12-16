@@ -4,9 +4,16 @@ import 'package:quizrena/core/theme/app_spacing.dart';
 import 'package:quizrena/data/models/match_answer_record.dart';
 
 class ReviewListItem extends StatelessWidget {
-  const ReviewListItem({super.key, required this.record});
+  const ReviewListItem({
+    super.key,
+    required this.record,
+    this.showPoints = true,
+  });
 
   final MatchAnswerRecord record;
+
+  /// Past matches do not store points per question, so the review hides them.
+  final bool showPoints;
 
   @override
   Widget build(BuildContext context) {
@@ -67,15 +74,17 @@ class ReviewListItem extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  '+${record.pointsEarned}',
-                  style: textTheme.labelMedium?.copyWith(
-                    color: record.pointsEarned > 0
-                        ? colors.primary
-                        : colors.onSurfaceVariant,
+                if (showPoints) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    '+${record.pointsEarned}',
+                    style: textTheme.labelMedium?.copyWith(
+                      color: record.pointsEarned > 0
+                          ? colors.primary
+                          : colors.onSurfaceVariant,
+                    ),
                   ),
-                ),
+                ],
                 if (record.usedFiftyFifty) ...[
                   const SizedBox(height: AppSpacing.xs),
                   Container(

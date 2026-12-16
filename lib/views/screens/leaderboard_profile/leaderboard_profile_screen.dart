@@ -1,8 +1,12 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:quizrena/core/services/voice_command_parser.dart';
 import 'package:quizrena/core/theme/app_spacing.dart';
-import 'package:quizrena/data/sample_data/leaderboard_sample_data.dart';
+import 'package:quizrena/data/repositories/match_repository.dart';
+import 'package:quizrena/data/repositories/leaderboard_repository.dart';
 import 'package:quizrena/routes/app_router.dart';
+import 'package:quizrena/viewmodels/auth_session_viewmodel.dart';
 import 'package:quizrena/views/widgets/challenges_tab.dart';
 import 'package:quizrena/views/widgets/profile_tab.dart';
 import 'package:quizrena/views/widgets/ranking_list.dart';
@@ -28,12 +32,54 @@ class LeaderboardProfileScreen extends StatefulWidget {
 
 class _LeaderboardProfileScreenState extends State<LeaderboardProfileScreen> {
   late int _tab;
+  late final Future<List<Map<String, String>>> _globalEntries;
+  late final Future<List<Map<String, String>>> _weeklyEntries;
+  late final String? _uid;
+  late final String _weekKey;
   bool _showSent = true;
 
   @override
   void initState() {
     super.initState();
     _tab = widget.initialTab.clamp(0, 3);
+    _uid = context.read<AuthSessionViewModel?>()?.userId;
+    _weekKey = MatchRepository.isoWeekKey(DateTime.now().toUtc());
+    if (Firebase.apps.isEmpty) {
+      _globalEntries = Future<List<Map<String, String>>>.value(
+        <Map<String, String>>[],
+      );
+      _weeklyEntries = Future<List<Map<String, String>>>.value(
+        <Map<String, String>>[],
+      );
+    } else {
+      final LeaderboardRepository repository = context
+          .read<LeaderboardRepository>();
+      _globalEntries = repository.getGlobalEntries(_uid);
+      _weeklyEntries = repository.getWeeklyEntries(_uid, weekKey: _weekKey);
+    }
+  }
+
+  Widget _buildRanking(Future<List<Map<String, String>>> entriesFuture) {
+    return FutureBuilder<List<Map<String, String>>>(
+      future: entriesFuture,
+      builder:
+          (
+            BuildContext context,
+            AsyncSnapshot<List<Map<String, String>>> snapshot,
+          ) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return const Center(child: Text('Unable to load leaderboard.'));
+            }
+            final List<Map<String, String>> entries = snapshot.data!;
+            if (entries.isEmpty) {
+              return const Center(child: Text('No scores yet.'));
+            }
+            return RankingList(entries: entries, currentPlayerId: _uid);
+          },
+    );
   }
 
   void _onTab(int index) {
@@ -132,8 +178,8 @@ class _LeaderboardProfileScreenState extends State<LeaderboardProfileScreen> {
               child: IndexedStack(
                 index: _tab,
                 children: [
-                  _centered(const RankingList(entries: globalRanking)),
-                  _centered(const RankingList(entries: weeklyRanking)),
+                  _centered(_buildRanking(_globalEntries)),
+                  _centered(_buildRanking(_weeklyEntries)),
                   _centered(
                     ChallengesTab(
                       showSent: _showSent,

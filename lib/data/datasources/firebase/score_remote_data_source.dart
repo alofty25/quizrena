@@ -18,6 +18,7 @@ class FirestoreScoreDataSource implements ScoreRemoteDataSource {
 
   final FirebaseFirestore _firestore;
 
+  static const String globalScores = 'global_scores';
   static const String scores = 'scores';
   static const String weeklyScores = 'weekly_scores';
   static const String challenges = 'challenges';
@@ -54,12 +55,14 @@ class FirestoreScoreDataSource implements ScoreRemoteDataSource {
     }
   }
 
-  /// Writes the score and the weekly best together, so there is never one
-  /// without the other.
+  /// Writes the match, lifetime total, and weekly best atomically.
   Future<void> _saveScore(Transaction transaction, ScoreUpload score) async {
     final DocumentReference<Map<String, dynamic>> scoreRef = _firestore
         .collection(scores)
         .doc(score.participantId);
+    final DocumentReference<Map<String, dynamic>> globalRef = _firestore
+        .collection(globalScores)
+        .doc(score.uid);
     final DocumentReference<Map<String, dynamic>> weeklyRef = _firestore
         .collection(weeklyScores)
         .doc(score.weeklyId);
@@ -74,6 +77,10 @@ class FirestoreScoreDataSource implements ScoreRemoteDataSource {
       // An earlier try arrived, only its answer got lost
       return;
     }
+    final DocumentSnapshot<Map<String, dynamic>> global = await transaction.get(
+      globalRef,
+    );
+    final int previousTotal = (global.data()?['score'] as num?)?.toInt() ?? 0;
     final DocumentSnapshot<Map<String, dynamic>> weekly = await transaction.get(
       weeklyRef,
     );
@@ -89,6 +96,12 @@ class FirestoreScoreDataSource implements ScoreRemoteDataSource {
       'difficulty': score.difficulty,
       'weekKey': score.weekKey,
       'finishedAt': Timestamp.fromDate(score.finishedAt),
+    });
+    transaction.set(globalRef, <String, Object?>{
+      'uid': score.uid,
+      'nickname': score.nickname,
+      'score': previousTotal + score.score,
+      'updatedAt': Timestamp.fromDate(score.finishedAt),
     });
     if (score.beats(best?.toInt())) {
       transaction.set(weeklyRef, <String, Object?>{

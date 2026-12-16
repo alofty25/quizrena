@@ -9,6 +9,7 @@ import 'package:quizrena/viewmodels/profile_view_model.dart';
 import 'package:quizrena/views/screens/settings/settings_screen.dart';
 import 'package:quizrena/views/widgets/accuracy_bar.dart';
 import 'package:quizrena/views/screens/leaderboard_profile/match_review_screen.dart';
+import 'package:quizrena/routes/app_routes.dart';
 
 class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key, this.nickname});
@@ -88,6 +89,8 @@ class _ProfileTabState extends State<ProfileTab> {
         _buildHistory(context),
         const SizedBox(height: AppSpacing.md),
         _buildSettingsEntry(context),
+        const SizedBox(height: AppSpacing.md),
+        _buildSignOut(context),
       ],
     );
   }
@@ -117,6 +120,8 @@ class _ProfileTabState extends State<ProfileTab> {
                 _buildHistory(context),
                 const SizedBox(height: AppSpacing.md),
                 _buildSettingsEntry(context),
+                const SizedBox(height: AppSpacing.md),
+                _buildSignOut(context),
               ],
             ),
           ),
@@ -315,6 +320,62 @@ class _ProfileTabState extends State<ProfileTab> {
           );
         },
       ),
+    );
+  }
+
+  // Sign out, shown only when someone is signed in or playing as a guest
+  Widget _buildSignOut(BuildContext context) {
+    final AuthSessionViewModel? session = _readOptional<AuthSessionViewModel>(
+      context,
+    );
+    if (session == null || !session.canAccessApp) {
+      return const SizedBox.shrink();
+    }
+
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return Card(
+      child: ListTile(
+        leading: Icon(Icons.logout_rounded, color: colors.error),
+        title: Text(
+          'Sign out',
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(color: colors.error),
+        ),
+        onTap: () => _confirmSignOut(context, session),
+      ),
+    );
+  }
+
+  Future<void> _confirmSignOut(
+    BuildContext context,
+    AuthSessionViewModel session,
+  ) async {
+    final NavigatorState navigator = Navigator.of(context);
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('Sign out?'),
+          content: const Text('You can sign in again at any time.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Sign out'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true) return;
+
+    await session.signOut();
+    navigator.pushNamedAndRemoveUntil<void>(
+      AppRoutes.login,
+      (Route<dynamic> route) => false,
     );
   }
 

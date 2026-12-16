@@ -12,7 +12,4 @@ class FirestoreDataSource {
 
 }
 
-class NicknameTakenException implements Exception {
-  const NicknameTakenException();
-}
 

@@ -75,3 +75,8 @@ class ProfileRepository {
     });
   }
 }
+
+
+class NicknameTakenException implements Exception {
+  const NicknameTakenException();
+}

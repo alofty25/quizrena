@@ -4,6 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:quizrena/data/datasources/firebase/profile_remote_data_source.dart';
+import 'package:quizrena/data/repositories/profile_repository.dart';
 
 import 'core/config/chatbot_config.dart';
 import 'core/game/adaptive_difficulty.dart';
@@ -206,6 +208,12 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
               create: (_) => DifficultyRepository(
                 database: database,
                 rule: AdaptiveDifficulty(difficultyModel),
+              ),
+            ),
+            Provider<ProfileRepository>(
+              create: (_) => ProfileRepository(
+                database: database,
+                remote: FirestoreDataSource(FirebaseFirestore.instance),
               ),
             ),
         ] else ...[

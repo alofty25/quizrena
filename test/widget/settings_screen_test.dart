@@ -11,12 +11,12 @@ import 'package:quizrena/views/widgets/profile_tab.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> _pumpWithProviders(
-    WidgetTester tester, {
-      required Widget child,
-      required SettingsViewModel settingsViewModel,
-      ThemeViewModel? themeViewModel,
-      ThemeData? theme,
-    }) async {
+  WidgetTester tester, {
+  required Widget child,
+  required SettingsViewModel settingsViewModel,
+  ThemeViewModel? themeViewModel,
+  ThemeData? theme,
+}) async {
   tester.view.physicalSize = const Size(420, 860);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -42,8 +42,8 @@ void main() {
   });
 
   testWidgets('toggling Auto-read questions updates viewmodel and persists', (
-      WidgetTester tester,
-      ) async {
+    WidgetTester tester,
+  ) async {
     final SettingsViewModel settings = SettingsViewModel();
 
     await _pumpWithProviders(
@@ -81,8 +81,8 @@ void main() {
   });
 
   testWidgets('HomeScreen settings icon opens SettingsScreen', (
-      WidgetTester tester,
-      ) async {
+    WidgetTester tester,
+  ) async {
     final SettingsViewModel settings = SettingsViewModel();
 
     await _pumpWithProviders(
@@ -98,8 +98,8 @@ void main() {
   });
 
   testWidgets('ProfileTab settings entry opens SettingsScreen', (
-      WidgetTester tester,
-      ) async {
+    WidgetTester tester,
+  ) async {
     final SettingsViewModel settings = SettingsViewModel();
 
     await _pumpWithProviders(

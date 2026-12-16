@@ -77,10 +77,10 @@ class FirestoreScoreDataSource implements ScoreRemoteDataSource {
       // An earlier try arrived, only its answer got lost
       return;
     }
-    final DocumentSnapshot<Map<String, dynamic>> global = await transaction
-        .get(globalRef);
-    final int previousTotal =
-        (global.data()?['score'] as num?)?.toInt() ?? 0;
+    final DocumentSnapshot<Map<String, dynamic>> global = await transaction.get(
+      globalRef,
+    );
+    final int previousTotal = (global.data()?['score'] as num?)?.toInt() ?? 0;
     final DocumentSnapshot<Map<String, dynamic>> weekly = await transaction.get(
       weeklyRef,
     );

@@ -5,6 +5,7 @@ import 'package:quizrena/data/datasources/local/app_database.dart';
 import 'package:quizrena/data/models/profile_stats.dart';
 import 'package:quizrena/data/repositories/profile_repository.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:quizrena/data/models/match_answer_record.dart';
 
 int at(int day, int hour) =>
     DateTime(2026, 12, day, hour).millisecondsSinceEpoch;
@@ -158,5 +159,30 @@ void main() {
     expect(await repository.getCategoryAccuracy(), isEmpty);
     expect(await repository.getRecentAccuracy(), isEmpty);
     expect(await repository.getHistory(), isEmpty);
+  });
+  test('review rebuilds the answers of one match in order', () async {
+    await database.matches.insert(match('m1', finishedAt: at(10, 9)));
+    await database.participants.insertAll(<Map<String, Object?>>[
+      participant('p1', 'm1'),
+    ]);
+    await database.answers.insertAll(<Map<String, Object?>>[
+      answer('a2', 'p1', 2, 'q3', correct: false),
+      answer('a1', 'p1', 1, 'q1', correct: true),
+    ]);
+
+    final List<MatchAnswerRecord> review = await repository.getReview('p1');
+
+    expect(review.map((record) => record.questionNumber), <int>[1, 2]);
+    expect(review.first.question.question, 'Question q1');
+    expect(review.first.question.correctAnswer, 'a');
+    expect(review.first.question.category, 'General');
+    expect(review.first.isCorrect, isTrue);
+    expect(review.last.question.category, 'Science');
+    expect(review.last.isCorrect, isFalse);
+    expect(review.last.timeTakenSeconds, 1);
+  });
+
+  test('review of an unknown participant is empty', () async {
+    expect(await repository.getReview('nobody'), isEmpty);
   });
 }

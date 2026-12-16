@@ -52,4 +52,29 @@ class MatchAnswerDao {
       <Object?>[?playerId, limit],
     );
   }
+
+  /// A participant's answers in question order, with the question text, for
+  /// the match review. Covers cached and pack questions. Uses idx_answers_order.
+  Future<List<Map<String, Object?>>> findReview(String participantId) {
+    return db.rawQuery(
+      'SELECT a.question_number, a.chosen_answer, a.is_correct, '
+      'a.time_taken_ms, '
+      'COALESCE(a.cached_question_id, a.pack_question_id) AS question_id, '
+      'COALESCE(q.type, pq.type) AS type, '
+      'COALESCE(q.difficulty, pq.difficulty) AS difficulty, '
+      'COALESCE(q.question, pq.question) AS question, '
+      'COALESCE(q.correct_answer, pq.correct_answer) AS correct_answer, '
+      'COALESCE(q.incorrect_answers, pq.incorrect_answers) '
+      'AS incorrect_answers, '
+      'c.name AS category '
+      'FROM match_answers a '
+      'LEFT JOIN cached_questions q ON q.id = a.cached_question_id '
+      'LEFT JOIN pack_questions pq ON pq.id = a.pack_question_id '
+      'LEFT JOIN categories c '
+      'ON c.id = COALESCE(q.category_id, pq.category_id) '
+      'WHERE a.participant_id = ? '
+      'ORDER BY a.question_number',
+      <Object?>[participantId],
+    );
+  }
 }

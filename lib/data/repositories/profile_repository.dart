@@ -4,11 +4,7 @@ import 'package:quizrena/data/datasources/local/app_database.dart';
 import 'package:quizrena/data/models/profile_stats.dart';
 
 class ProfileRepository {
-  ProfileRepository({
-    required AppDatabase database,
-    required FirestoreDataSource remote,
-  }) : _database = database,
-       _remote = remote;
+  ProfileRepository({required this._database, required this._remote});
 
   final AppDatabase _database;
   final FirestoreDataSource _remote;

@@ -210,12 +210,12 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
                 rule: AdaptiveDifficulty(difficultyModel),
               ),
             ),
-            Provider<ProfileRepository>(
-              create: (_) => ProfileRepository(
-                database: database,
-                remote: FirestoreDataSource(FirebaseFirestore.instance),
-              ),
+          Provider<ProfileRepository>(
+            create: (_) => ProfileRepository(
+              database: database,
+              remote: FirestoreDataSource(FirebaseFirestore.instance),
             ),
+          ),
         ] else ...[
           if (widget.triviaRepository != null)
             Provider<TriviaRepository?>.value(value: widget.triviaRepository),

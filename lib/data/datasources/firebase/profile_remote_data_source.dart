@@ -9,7 +9,4 @@ class FirestoreDataSource {
       _firestore.collection('profiles');
   CollectionReference<Map<String, dynamic>> get nicknames =>
       _firestore.collection('nicknames');
-
 }
-
-

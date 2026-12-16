@@ -40,17 +40,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _busy = true);
     try {
+      final ProfileRepository profiles = Provider.of<ProfileRepository>(
+        context,
+        listen: false,
+      );
       final String nickname = _nicknameController.text.trim().toLowerCase();
-      final User user = (await FirebaseAuth.instance
-              .createUserWithEmailAndPassword(
-                email: _emailController.text.trim(),
-                password: _passwordController.text,
-              ))
-          .user!;
+      final User user =
+          (await FirebaseAuth.instance.createUserWithEmailAndPassword(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          )).user!;
 
       try {
-        await Provider.of<ProfileRepository>(context, listen: false)
-            .createProfile(uid: user.uid, nickname: nickname);
+        await profiles.createProfile(uid: user.uid, nickname: nickname);
       } on NicknameTakenException {
         await user.delete();
         rethrow;

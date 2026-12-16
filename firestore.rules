@@ -20,5 +20,27 @@ service cloud.firestore {
         && nickname.matches('^[a-z0-9_]{3,15}$')
         && request.resource.data.uid == request.auth.uid;
     }
+
+    match /scores/{participantId} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null
+          && request.resource.data.uid == request.auth.uid;
+    }
+
+    match /global_scores/{uid} {
+      allow get, list: if request.auth != null;
+      allow create, update: if request.auth != null
+          && request.auth.uid == uid
+          && request.resource.data.uid == uid;
+    }
+
+    match /weekly_scores/{entryId} {
+      allow get, list: if request.auth != null;
+      allow create: if request.auth != null
+          && request.resource.data.uid == request.auth.uid
+      allow update: if request.auth != null
+          && resource.data.uid == request.auth.uid
+          && request.resource.data.uid == request.auth.uid
+    }
   }
 }

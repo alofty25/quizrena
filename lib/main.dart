@@ -26,11 +26,13 @@ import 'data/datasources/firebase/score_remote_data_source.dart';
 import 'data/datasources/local/app_database.dart';
 import 'data/datasources/local/database_key.dart';
 import 'data/datasources/local/database_lifecycle.dart';
+import 'data/datasources/local/trivia_session_token_store.dart';
 import 'data/datasources/remote/chatbot_service.dart';
 import 'data/datasources/remote/trivia_api.dart';
 import 'data/repositories/chat_repository.dart';
 import 'data/repositories/difficulty_repository.dart';
 import 'data/repositories/home_repository.dart';
+import 'data/repositories/leaderboard_repository.dart';
 import 'data/repositories/match_repository.dart';
 import 'data/repositories/score_sync_repository.dart';
 import 'data/repositories/translation_repository.dart';
@@ -201,7 +203,10 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
           Provider<TriviaRepository?>(
             create: (_) =>
                 widget.triviaRepository ??
-                TriviaRepository(database: database, api: TriviaApi()),
+                TriviaRepository(
+                  database: database,
+                  api: TriviaApi(tokenStore: TriviaSessionTokenStore()),
+                ),
           ),
           Provider<MatchRepository?>(
             create: (_) =>
@@ -229,6 +234,9 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
           if (widget.matchRepository != null)
             Provider<MatchRepository?>.value(value: widget.matchRepository),
         ],
+        Provider<LeaderboardRepository>(
+          create: (_) => LeaderboardRepository(FirebaseFirestore.instance),
+        ),
         // Qiri's chat is for logged-in players only
         Provider<AuthSession?>(create: (_) => _SessionAuth(_authSession)),
         // Qiri support chat, talks to llama-server on the dev laptop

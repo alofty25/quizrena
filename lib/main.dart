@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:dio/dio.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -8,8 +9,10 @@ import 'package:quizrena/data/datasources/firebase/profile_remote_data_source.da
 import 'package:quizrena/data/repositories/profile_repository.dart';
 
 import 'core/config/chatbot_config.dart';
+import 'core/config/trivia_api_config.dart';
 import 'core/game/adaptive_difficulty.dart';
 import 'core/game/difficulty_model.dart';
+import 'core/network/trivia_dio.dart';
 import 'core/services/auth_session.dart';
 import 'core/services/connectivity_service.dart';
 import 'core/services/flutter_tts_service.dart';
@@ -189,6 +192,10 @@ class _QuizrenaAppState extends State<QuizrenaApp> {
 
     return MultiProvider(
       providers: [
+        Provider<Dio>(
+          create: (_) => createTriviaDio(TriviaApiConfig.fromEnvironment()),
+          dispose: (_, dio) => dio.close(force: true),
+        ),
         if (database != null) ...[
           Provider<AppDatabase>.value(value: database),
           Provider<TriviaRepository?>(
